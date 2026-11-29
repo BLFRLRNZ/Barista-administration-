@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Barista Flow Admin",
+  "short_name": "BF Admin",
+  "description": "La console del servizio di Barista Flow: clienti, abbonamenti, incassi, letture con Claude e avvisi ai bar.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f1f1ec",
+  "theme_color": "#f1f1ec",
+  "icons": [
+    {"src": "icone/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icone/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icone/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
