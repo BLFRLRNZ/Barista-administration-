@@ -781,7 +781,7 @@ function subCliente(b) {
       ${ind ? `<div class="kv"><span>Indirizzo del servizio</span><div class="val"><span class="url">${esc(ind)}</span><button type="button" class="btn icon" data-act="copia" data-v="${esc(ind)}" aria-label="Copia l’indirizzo">${I.copy}</button></div></div>
         <div class="acts"><a class="btn pri" href="${esc(wa)}" target="_blank" rel="noopener">${I.chat}WhatsApp</a><button type="button" class="btn" data-act="copia-msg">${I.copy}Copia il messaggio</button></div>`
       : `<p class="muted">Per mandarli al bar serve anche l’indirizzo del ponte.</p><button type="button" class="btn pri w" data-act="indirizzo">Incolla l’indirizzo</button>`}
-      <p class="hint" style="margin:12px 0 0">Nel Barista Flow del bar: Impostazioni → Lettura con Claude. ${esc(v)}.</p></section>
+      <p class="hint" style="margin:12px 0 0">Nel Barista Flow del bar: Impostazioni → Servizio e collegamenti → Attiva il servizio. ${esc(v)}.</p></section>
     <section class="card" id="ana"><h3>Anagrafica</h3>
       ${b.telefono || b.email ? `<div class="contatti">${b.telefono ? `<a class="btn sm" href="tel:${esc(b.telefono.replace(/[^+0-9]/g, ''))}">${I.tel}${esc(b.telefono)}</a>` : ''}${b.email ? `<a class="btn sm" href="mailto:${esc(b.email)}">${I.mail}Email</a>` : ''}</div>` : ''}
       <label class="fld"><span>Nome del bar</span><input type="text" data-k="an.nome" maxlength="80" value="${esc(b.nome)}" autocomplete="off"></label>
@@ -817,7 +817,7 @@ function lettureBar(codice) {
   return UI.lett.items.length ? righeLetture(UI.lett.items, false) : '<p class="empty">Ancora nessuna lettura per questo bar.</p>';
 }
 function messaggio(b) {
-  return ['Barista Flow · Lettura con Claude', 'In Barista Flow apri Impostazioni → Lettura con Claude e scrivi:', '', 'Indirizzo del servizio:', ST.imp.indirizzo, '', 'Codice del bar:', b.codice, '', 'Il codice vale solo per il tuo bar: non condividerlo.'].join('\n');
+  return ['Barista Flow · Attivazione del servizio', 'In Barista Flow apri Impostazioni → Servizio e collegamenti → Attiva il servizio e scrivi:', '', 'Indirizzo del servizio:', ST.imp.indirizzo, '', 'Codice del bar:', b.codice, '', 'Il codice vale solo per il tuo bar: non condividerlo.'].join('\n');
 }
 async function copia(t) {
   try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* nella pagina di Google a volte non si può: si prova alla vecchia maniera */ }
