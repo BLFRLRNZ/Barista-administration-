@@ -33,7 +33,7 @@ var MAX_BASE64 = 6 * 1024 * 1024;                   // grandezza massima di una 
 var FUSO = 'Europe/Rome';
 var ABBINA_MINUTI = 10, ABBINA_ERRORI = 5;          // il codice per collegare l'app: quanti minuti vale, quanti tentativi sbagliati
 var MAX_DISPOSITIVI = 12;                           // dispositivi collegati all'app: oltre, il meno usato lascia il posto
-var VERSIONE = 4;
+var VERSIONE = 5;
 
 var FOGLIO_BAR = 'Bar', FOGLIO_LETTURE = 'Letture', FOGLIO_PAGAMENTI = 'Pagamenti', FOGLIO_INTERVENTI = 'Interventi', FOGLIO_AVVISI = 'Avvisi';
 var TESTA_BAR = ['Bar', 'Codice', 'Servizio', 'Foto al mese', 'Foto nel mese', 'Ultima lettura', 'Note', 'Ragione sociale', 'Partita IVA',
@@ -366,10 +366,12 @@ function proprietario_() {
   } catch (err) { return false; }
 }
 function paginaPannello_() {
-  var st = null;
-  try { st = stato_(); } catch (err) { st = null; }   // la pagina allora lo chiede da sé e mostra l'errore
-  var dati = JSON.stringify(st).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-  return HtmlService.createHtmlOutput(PANNELLO.replace('/*STATO*/null', function () { return dati; }))
+  var st = null, errore = '';
+  try { st = stato_(); } catch (err) { errore = String((err && err.message) || err); }   // la pagina allora mostra l'errore
+  var js = function (x) { return JSON.stringify(x).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029'); };
+  var dati = js(st), err = js(errore);
+  return HtmlService.createHtmlOutput(PANNELLO.replace('/*STATO*/null', function () { return dati; }).replace("/*ERRORE*/''", function () { return err; })
+      .replace('/*GOOGLE*/false', 'true').replace('/*PONTE*/0', String(VERSIONE)))
     .setTitle('Barista Flow · Claude')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
 }
@@ -787,6 +789,16 @@ function impronta_(s) {   // SHA-256 in esadecimale
   return h;
 }
 function casuale_(n) { var s = ''; while (s.length < n) s += Utilities.getUuid().replace(/-/g, '').slice(0, 12); return s.slice(0, n); }   // dal generatore di Google
+// Dall'editor di Apps Script (scegli «codiceApp» accanto a Esegui): il codice per collegare l'app, nel log di esecuzione.
+// Serve se la console su Google non si apre: con l'app collegata si lavora da lì.
+function codiceApp() {
+  if (!proprietario_()) throw new Error('Il codice si chiede solo con l’account Google che ha pubblicato il ponte.');
+  var a = nuovoAbbinamento_().abbina, ind = imp_().indirizzo;
+  var m = 'Codice per collegare l’app: ' + a.codice.slice(0, 3) + ' ' + a.codice.slice(3) + ' (vale ' + a.minuti + ' minuti, una volta sola). ' +
+    (ind ? 'Indirizzo del ponte: ' + ind : 'Indirizzo del ponte: quello dell’app web, che finisce con /exec.') + ' L’app: ' + APP;
+  Logger.log(m);
+  return a.codice;
+}
 function nuovoAbbinamento_() {
   var codice = ('00000' + (parseInt(casuale_(12), 16) % 1000000)).slice(-6), scade = Date.now() + ABBINA_MINUTI * 60000;
   conLucchetto_(function () { PropertiesService.getScriptProperties().setProperty('ABBINA', JSON.stringify({codice: codice, scade: scade, errori: 0})); });
@@ -857,9 +869,28 @@ var PANNELLO = [
 "<base target=\"_top\">",
 "<meta charset=\"utf-8\">",
 "<meta name=\"color-scheme\" content=\"light dark\">",
+"<script>",
+"/* il guardiano: se lo script della console non parte (un errore, anche di sintassi) o resta in attesa del ponte, dopo",
+"   12 secondi al posto di «Un attimo…» dice cosa è successo e con che cosa, da mandare in foto. Script a parte, in ES5. */",
+"window.__guasti = [];",
+"window.addEventListener('error', function (e) { window.__guasti.push((e.message || 'errore') + (e.lineno ? ' (riga ' + e.lineno + ')' : '')); });",
+"window.addEventListener('unhandledrejection', function (e) { var r = e.reason; window.__guasti.push(String((r && r.message) || r)); });",
+"setTimeout(function () {",
+"  var a = document.getElementById('app');",
+"  if (!a || !a.querySelector('.load')) return;",
+"  var esc = function (x) { return String(x).replace(/[&<>]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]; }); };",
+"  var v = /*PONTE*/0, fase = window.__parte, g = window.__guasti.join(' · '), ua = navigator.userAgent;",
+"  var b = ua.match(/(CriOS|FxiOS|EdgiOS|Chrome|Firefox)\\/(\\d+)/), sf = ua.match(/Version\\/([\\d.]+)/);",
+"  var cosa = !fase ? 'Lo script della console non è partito' + (g ? '.' : ': forse il browser lo blocca.') : fase < 3 ? 'Lo script della console si è fermato all’avvio.' : 'Il ponte non ha risposto in tempo.';",
+"  var dove = [v ? 'ponte versione ' + v : 'app', 'google.script: ' + (window.google && google.script && google.script.run ? 'sì' : 'no'), b ? b[1] + ' ' + b[2] : sf ? 'Safari ' + sf[1] : ''].join(' · ');",
+"  a.innerHTML = '<div class=\"blocco\" id=\"guasto\"><h1>La console non è partita</h1><p class=\"muted\">' + esc(cosa) + (g ? ' Errore: ' + esc(g) : '') + '</p>' +",
+"    '<p class=\"hint\">' + esc(dove) + '</p><p class=\"hint\">Ricarica la pagina; se si ripete, manda una foto di questa schermata.</p>' +",
+"    (v ? '' : '<p><button type=\"button\" class=\"btn pri\" onclick=\"location.reload()\">Ricarica</button></p>') + '</div>';",
+"}, 12000);",
+"</script>",
 "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">",
 "<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>",
-"<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap\">",
+"<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap\" media=\"print\" onload=\"this.media='all'\">",
 "<style>",
 "/* La console del ponte: la stessa voce di Barista Flow (porcellana e marmo chiaro, verde Alpi per azioni e struttura,",
 "   ottone come filo sottile, stati in bordeaux, ocra e salvia; un solo carattere, Instrument Sans). */",
@@ -1117,7 +1148,9 @@ var PANNELLO = [
 "<div id=\"toast\" aria-live=\"polite\"></div>",
 "<script>",
 "\"use strict\";",
+"window.__parte = 1;   // per il guardiano: lo script è partito",
 "let ST = /*STATO*/null;   // lo stato arriva già dentro la pagina; dopo ogni azione lo rimanda il ponte",
+"const ERRORE_PONTE = /*ERRORE*/'';   // se il ponte non è riuscito a preparare lo stato, il perché (lo scrive il ponte)",
 "const UI = {tab: 'clienti', filtro: 'tutti', cerca: '', fLett: 'tutte', sheet: null, sub: 'abbonamento', form: null, conferma: null, lett: null, imp: null, bozza: {}};",
 "",
 "/* ---------- aiuti ---------- */",
@@ -1177,7 +1210,7 @@ var PANNELLO = [
 "/* ---------- il ponte ----------",
 "   Su Google la pagina chiama lo script con google.script.run. Come app (Barista Flow Admin, su GitHub Pages) manda le",
 "   stesse azioni all'app web del ponte con la chiave di questo dispositivo, avuta una volta con il codice di 6 cifre. */",
-"const GOOGLE = !!(window.google && google.script && google.script.run), APP = !GOOGLE;",
+"const GOOGLE = /*GOOGLE*/false || !!(window.google && google.script && google.script.run), APP = !GOOGLE;   // su Google il ponte scrive true",
 "const COLL = 'bf-admin';   // il collegamento di questo dispositivo: indirizzo del ponte, id e chiave",
 "const leggiColl = () => { try { const x = JSON.parse(localStorage.getItem(COLL) || 'null'); return x && typeof x === 'object' ? x : null; } catch (e) { return null; } };",
 "const coll = () => { const x = leggiColl(); return x && x.url && x.disp && x.chiave ? x : null; };",
@@ -1191,9 +1224,12 @@ var PANNELLO = [
 "  if (!r.ok) throw new Error(`Il ponte non risponde (errore ${r.status}): riprova fra poco.`);",
 "  try { return await r.json(); } catch (e) { throw new Error('Il ponte ha risposto in modo strano: controlla l’indirizzo.'); }",
 "}",
-"const run = (azione, dati = {}) => GOOGLE",
-"  ? new Promise((ok, ko) => { google.script.run.withSuccessHandler(ok).withFailureHandler(ko).pannello(azione, dati); })",
-"  : viaApp(azione, dati);",
+"const run = (azione, dati = {}) => GOOGLE ? viaGoogle(azione, dati) : viaApp(azione, dati);",
+"async function viaGoogle(azione, dati) {   // google.script.run lo mette Google nella pagina: se tarda, lo si aspetta un poco",
+"  for (let i = 0; i < 30 && !(window.google && google.script && google.script.run); i++) await new Promise(r => setTimeout(r, 100));",
+"  if (!(window.google && google.script && google.script.run)) throw new Error('La pagina di Google non è pronta: ricaricala.');",
+"  return new Promise((ok, ko) => { google.script.run.withSuccessHandler(ok).withFailureHandler(ko).pannello(azione, dati); });",
+"}",
 "async function viaApp(azione, dati) {",
 "  const c = coll();",
 "  if (!c) { schermataCodice(); throw gestito('Questo dispositivo non è collegato al ponte.'); }",
@@ -1877,9 +1913,20 @@ var PANNELLO = [
 "  if (nascosta && Date.now() - nascosta > 30000 && !UI.sheet) fai(null, 'stato');",
 "});",
 "",
-"if (ST) render();",
-"else if (APP && !coll()) schermataCodice();",
-"else fai(null, 'stato').then(() => { if (!ST && !$('.blocco') && !$('#abbina')) $('#app').innerHTML = '<div class=\"blocco\"><h1>Il ponte non risponde</h1><p class=\"muted\">Ricarica la pagina fra poco.</p></div>'; });",
+"// un intoppo all'avvio: a schermo, al posto di «Un attimo…», con il punto del codice dove è successo",
+"function guasto(titolo, msg, e) {",
+"  const dove = e && e.stack ? String(e.stack).split('\\n').map(r => r.trim()).find(r => r && !r.startsWith(String(e.name || 'Error'))) || '' : '';",
+"  $('#app').innerHTML = `<div class=\"blocco\" id=\"guasto\"><h1>${esc(titolo)}</h1><p class=\"muted\">${esc(msg)}</p>${dove ? `<p class=\"hint\">${esc(dove.slice(0, 160))}</p>` : ''}",
+"    <p class=\"hint\">Ricarica la pagina; se si ripete, manda una foto di questa schermata.</p></div>`;",
+"}",
+"window.__parte = 2;",
+"try {",
+"  if (ST) render();",
+"  else if (ERRORE_PONTE) guasto('Il ponte ha dato un errore', ERRORE_PONTE);",
+"  else if (APP && !coll()) schermataCodice();",
+"  else fai(null, 'stato').then(() => { if (!ST && !$('.blocco') && !$('#abbina')) $('#app').innerHTML = '<div class=\"blocco\"><h1>Il ponte non risponde</h1><p class=\"muted\">Ricarica la pagina fra poco.</p></div>'; });",
+"} catch (e) { guasto('La console si è fermata all’avvio', (e && e.message) || String(e), e); }",
+"window.__parte = 3;",
 "</script>",
 "</body>",
 "</html>"

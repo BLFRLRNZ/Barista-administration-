@@ -57,6 +57,7 @@ La console come app: si apre da https://blfrlrnz.github.io/Barista-administratio
 1. **Pubblicala** (una volta): su GitHub, nel repository, Settings → Pages → Build and deployment → Source: «Deploy from a branch», Branch: `main`, cartella `/ (root)` → Save. Dopo un minuto l'app è all'indirizzo qui sopra. Se cambi nome al repository cambia anche l'indirizzo: aggiorna `APP` in cima a `claude-ponte.gs`.
 2. **Installala**: su iPhone e iPad apri l'indirizzo in Safari → Condividi → «Aggiungi alla schermata Home», e apri l'app dall'icona (l'app della schermata Home ha i suoi dati, separati da Safari: va collegata lì). Su Android e sul computer con Chrome o Edge: «Installa app».
 3. **Collegala**: nella console su Google (sul computer, o in Safari con l'account del ponte) vai in Impostazioni → «App sul telefono» → **Collega un dispositivo**. Compare un codice di 6 cifre, con l'indirizzo del ponte da copiare. Nell'app incolla l'indirizzo (solo la prima volta), scrivi il codice e premi «Collega». Il foglio del codice nella console si accorge da sé che il dispositivo si è collegato.
+   Se la console su Google non si apre, il codice si chiede anche dall'editor di Apps Script: accanto a «Esegui» scegli la funzione `codiceApp`, premi Esegui, e il codice compare nel registro di esecuzione con l'indirizzo del ponte (vale 10 minuti, come quello della console).
 
 Un dispositivo già collegato può chiedere il codice per un altro (dall'app stessa, Impostazioni → App sul telefono). L'elenco mostra i dispositivi, quando si sono collegati e l'ultimo uso; «Scollega» (due tocchi) toglie l'accesso, e quel dispositivo alla richiesta dopo torna alla schermata del codice. Anche l'app può scollegare sé stessa.
 
@@ -71,6 +72,8 @@ Si apre anche senza rete (il service worker tiene la pagina), ma i dati arrivano
 ## Il foglio
 
 Il foglio resta l'archivio e si può ancora usare: «Bar» ha una riga per cliente (codice, servizio, foto, dati per le fatture, piano, canone, inizio, prova); «Pagamenti», «Interventi» e «Avvisi» quello che registri dalla console; «Letture» ogni lettura con bar, foto, token e costo stimato, compresi gli errori (chiave, crediti finiti, servizio occupato) con il motivo. Nella colonna «Servizio» si scrive automatico, attivo, limitato o sospeso; «Foto nel mese» e «Ultima lettura» si aggiornano da sole e il conteggio riparte ogni mese. Un foglio «Bar» della versione di prima si aggiorna da solo alla prima apertura della console: il «sì» di «Attivo» diventa automatico, il «no» sospeso. Chiave, impostazioni, foto e costi del mese stanno nelle proprietà dello script. Gli errori dell'API non consumano foto; una risposta di Claude inutilizzabile sì, perché i token sono spesi. Il costo è una stima fatta con i prezzi delle Impostazioni: il saldo dei crediti si vede nella Console di Claude.
+
+Se la console resta su «Un attimo…», dopo 12 secondi la pagina dice che cosa la ferma: l'errore e il punto del codice, oppure che il ponte non ha risposto, con la versione del ponte e il browser. Un errore del ponte nel preparare i dati si vede subito.
 
 Se nel browser usi più account Google, apri la console su Google con quello del ponte, per esempio da una finestra in incognito entrando solo con quell'account; oppure usa l'app, che non dipende dagli account del browser.
 

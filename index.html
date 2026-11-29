@@ -4,10 +4,29 @@
 <base target="_top">
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
+<script>
+/* il guardiano: se lo script della console non parte (un errore, anche di sintassi) o resta in attesa del ponte, dopo
+   12 secondi al posto di «Un attimo…» dice cosa è successo e con che cosa, da mandare in foto. Script a parte, in ES5. */
+window.__guasti = [];
+window.addEventListener('error', function (e) { window.__guasti.push((e.message || 'errore') + (e.lineno ? ' (riga ' + e.lineno + ')' : '')); });
+window.addEventListener('unhandledrejection', function (e) { var r = e.reason; window.__guasti.push(String((r && r.message) || r)); });
+setTimeout(function () {
+  var a = document.getElementById('app');
+  if (!a || !a.querySelector('.load')) return;
+  var esc = function (x) { return String(x).replace(/[&<>]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]; }); };
+  var v = /*PONTE*/0, fase = window.__parte, g = window.__guasti.join(' · '), ua = navigator.userAgent;
+  var b = ua.match(/(CriOS|FxiOS|EdgiOS|Chrome|Firefox)\/(\d+)/), sf = ua.match(/Version\/([\d.]+)/);
+  var cosa = !fase ? 'Lo script della console non è partito' + (g ? '.' : ': forse il browser lo blocca.') : fase < 3 ? 'Lo script della console si è fermato all’avvio.' : 'Il ponte non ha risposto in tempo.';
+  var dove = [v ? 'ponte versione ' + v : 'app', 'google.script: ' + (window.google && google.script && google.script.run ? 'sì' : 'no'), b ? b[1] + ' ' + b[2] : sf ? 'Safari ' + sf[1] : ''].join(' · ');
+  a.innerHTML = '<div class="blocco" id="guasto"><h1>La console non è partita</h1><p class="muted">' + esc(cosa) + (g ? ' Errore: ' + esc(g) : '') + '</p>' +
+    '<p class="hint">' + esc(dove) + '</p><p class="hint">Ricarica la pagina; se si ripete, manda una foto di questa schermata.</p>' +
+    (v ? '' : '<p><button type="button" class="btn pri" onclick="location.reload()">Ricarica</button></p>') + '</div>';
+}, 12000);
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Barista Flow Admin</title>
 <meta name="description" content="La console del servizio di Barista Flow: clienti, abbonamenti, incassi, letture con Claude e avvisi ai bar.">
-<meta name="barista-admin-versione" content="c8905b6cf377">
+<meta name="barista-admin-versione" content="d115b17ba1fa">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone/icon-180.png">
@@ -276,7 +295,9 @@ body.lock #toast{bottom:calc(env(safe-area-inset-bottom) + 18px)}
 <div id="toast" aria-live="polite"></div>
 <script>
 "use strict";
+window.__parte = 1;   // per il guardiano: lo script è partito
 let ST = null;   // lo stato arriva già dentro la pagina; dopo ogni azione lo rimanda il ponte
+const ERRORE_PONTE = /*ERRORE*/'';   // se il ponte non è riuscito a preparare lo stato, il perché (lo scrive il ponte)
 const UI = {tab: 'clienti', filtro: 'tutti', cerca: '', fLett: 'tutte', sheet: null, sub: 'abbonamento', form: null, conferma: null, lett: null, imp: null, bozza: {}};
 
 /* ---------- aiuti ---------- */
@@ -336,7 +357,7 @@ const I = {
 /* ---------- il ponte ----------
    Su Google la pagina chiama lo script con google.script.run. Come app (Barista Flow Admin, su GitHub Pages) manda le
    stesse azioni all'app web del ponte con la chiave di questo dispositivo, avuta una volta con il codice di 6 cifre. */
-const GOOGLE = !!(window.google && google.script && google.script.run), APP = !GOOGLE;
+const GOOGLE = /*GOOGLE*/false || !!(window.google && google.script && google.script.run), APP = !GOOGLE;   // su Google il ponte scrive true
 const COLL = 'bf-admin';   // il collegamento di questo dispositivo: indirizzo del ponte, id e chiave
 const leggiColl = () => { try { const x = JSON.parse(localStorage.getItem(COLL) || 'null'); return x && typeof x === 'object' ? x : null; } catch (e) { return null; } };
 const coll = () => { const x = leggiColl(); return x && x.url && x.disp && x.chiave ? x : null; };
@@ -350,9 +371,12 @@ async function alPonte(url, corpo) {   // una richiesta all'app web del ponte, c
   if (!r.ok) throw new Error(`Il ponte non risponde (errore ${r.status}): riprova fra poco.`);
   try { return await r.json(); } catch (e) { throw new Error('Il ponte ha risposto in modo strano: controlla l’indirizzo.'); }
 }
-const run = (azione, dati = {}) => GOOGLE
-  ? new Promise((ok, ko) => { google.script.run.withSuccessHandler(ok).withFailureHandler(ko).pannello(azione, dati); })
-  : viaApp(azione, dati);
+const run = (azione, dati = {}) => GOOGLE ? viaGoogle(azione, dati) : viaApp(azione, dati);
+async function viaGoogle(azione, dati) {   // google.script.run lo mette Google nella pagina: se tarda, lo si aspetta un poco
+  for (let i = 0; i < 30 && !(window.google && google.script && google.script.run); i++) await new Promise(r => setTimeout(r, 100));
+  if (!(window.google && google.script && google.script.run)) throw new Error('La pagina di Google non è pronta: ricaricala.');
+  return new Promise((ok, ko) => { google.script.run.withSuccessHandler(ok).withFailureHandler(ko).pannello(azione, dati); });
+}
 async function viaApp(azione, dati) {
   const c = coll();
   if (!c) { schermataCodice(); throw gestito('Questo dispositivo non è collegato al ponte.'); }
@@ -1036,9 +1060,20 @@ document.addEventListener('visibilitychange', () => {
   if (nascosta && Date.now() - nascosta > 30000 && !UI.sheet) fai(null, 'stato');
 });
 
-if (ST) render();
-else if (APP && !coll()) schermataCodice();
-else fai(null, 'stato').then(() => { if (!ST && !$('.blocco') && !$('#abbina')) $('#app').innerHTML = '<div class="blocco"><h1>Il ponte non risponde</h1><p class="muted">Ricarica la pagina fra poco.</p></div>'; });
+// un intoppo all'avvio: a schermo, al posto di «Un attimo…», con il punto del codice dove è successo
+function guasto(titolo, msg, e) {
+  const dove = e && e.stack ? String(e.stack).split('\n').map(r => r.trim()).find(r => r && !r.startsWith(String(e.name || 'Error'))) || '' : '';
+  $('#app').innerHTML = `<div class="blocco" id="guasto"><h1>${esc(titolo)}</h1><p class="muted">${esc(msg)}</p>${dove ? `<p class="hint">${esc(dove.slice(0, 160))}</p>` : ''}
+    <p class="hint">Ricarica la pagina; se si ripete, manda una foto di questa schermata.</p></div>`;
+}
+window.__parte = 2;
+try {
+  if (ST) render();
+  else if (ERRORE_PONTE) guasto('Il ponte ha dato un errore', ERRORE_PONTE);
+  else if (APP && !coll()) schermataCodice();
+  else fai(null, 'stato').then(() => { if (!ST && !$('.blocco') && !$('#abbina')) $('#app').innerHTML = '<div class="blocco"><h1>Il ponte non risponde</h1><p class="muted">Ricarica la pagina fra poco.</p></div>'; });
+} catch (e) { guasto('La console si è fermata all’avvio', (e && e.message) || String(e), e); }
+window.__parte = 3;
 </script>
 </body>
 </html>

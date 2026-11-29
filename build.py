@@ -11,6 +11,8 @@ root = pathlib.Path(__file__).resolve().parent
 pan = (root / "apps-script" / "pannello.html").read_text(encoding="utf-8")
 assert pan.count("/*STATO*/null") == 1, "atteso un solo segnaposto dello stato in pannello.html"
 assert pan.count("<!--APP-->\n") == 1, "atteso un solo segnaposto <!--APP--> nella testa di pannello.html"
+for seg in ("/*ERRORE*/''", "/*GOOGLE*/false", "/*PONTE*/0"):   # li riempie il ponte; nell'app restano come sono
+    assert pan.count(seg) == 1, f"atteso un solo segnaposto {seg} in pannello.html"
 
 # 1. la pagina dentro lo script, senza la testa dell'app
 pan_gs = pan.replace("<!--APP-->\n", "")
@@ -27,7 +29,7 @@ print("claude-ponte.gs:", len(g2), "byte, con il pannello di", len(pan_gs), "byt
 # 2. l'app: il carattere dal sito stesso (funziona anche senza rete), manifest, icone e service worker
 FONT = re.compile(r'<link rel="preconnect" href="https://fonts\.googleapis\.com">\n'
                   r'<link rel="preconnect" href="https://fonts\.gstatic\.com" crossorigin>\n'
-                  r'<link rel="stylesheet" href="https://fonts\.googleapis\.com/[^"]*">\n')
+                  r'<link rel="stylesheet" href="https://fonts\.googleapis\.com/[^"]*"[^>]*>\n')
 app, nf = FONT.subn("", pan)
 assert nf == 1, "attesi i tre link di Google Fonts in pannello.html"
 TESTA = """<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
