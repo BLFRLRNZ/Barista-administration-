@@ -2,7 +2,7 @@
 
 La console del servizio di [Barista Flow](https://github.com/BLFRLRNZ/BaristaFlow), per chi lo gestisce: clienti e abbonamenti, incassi, letture con Claude e avvisi ai bar. Le parti sono due:
 
-- **Il ponte** (`apps-script/claude-ponte.gs`): uno script di Google nel tuo account, dentro un foglio Google. Risponde ai Barista Flow dei bar (abbonamento, avvisi, lettura delle etichette con Claude), custodisce la chiave API e tiene clienti, pagamenti e letture nel foglio.
+- **Il ponte** (`apps-script/claude-ponte.gs`): uno script di Google nel tuo account, dentro un foglio Google. Risponde ai Barista Flow dei bar (abbonamento, avvisi, lettura delle etichette con Claude, l'assistente), custodisce la chiave API e tiene clienti, pagamenti e letture nel foglio.
 - **La console**: la stessa pagina in due posti. Su Google, all'indirizzo del ponte aperto con il tuo account; e come **app** per telefono, iPad e computer (`index.html`, pubblicata con GitHub Pages su https://blfrlrnz.github.io/Barista-administration-/), da aggiungere alla schermata Home.
 
 Barista Flow, l'app dei bar, ha il suo repository: lì il bar mette l'indirizzo del ponte e il codice che gli dai tu (Impostazioni → Servizio e collegamenti → Attivazione del servizio).
@@ -19,6 +19,15 @@ Si installa una volta dal computer; tutto il resto si fa dalla console:
 4. Per avere la console come app sul telefono e sull'iPad, vedi «L'app» qui sotto.
 
 La chiave API si crea su platform.claude.com. Se usi i crediti mensili di un piano Max, Ultra o Team, creala nell'organizzazione collegata al piano; conviene metterla in un workspace con un tetto di spesa mensile.
+
+### L'assistente dei bar (dal ponte versione 8)
+
+Barista Flow ha un assistente: il bar scrive o detta una domanda e risponde Claude, passando dal ponte. Sa come si usa l'app (la guida arriva dall'app con la domanda), legge i dati del bar con gli **strumenti dell'app**, che girano sul telefono del bar (al ponte e a Claude passano solo i risultati che servono alla risposta), e prepara i moduli (produzione, acquisto, scarico, articolo) che il bar controlla e salva.
+
+- Il ponte mette davanti le sue regole (solo app e lavoro del bar, niente dati inventati, niente «ho salvato»), poi le istruzioni dell'app, gli strumenti e la conversazione; usa il modello e l'impegno delle impostazioni (di partenza Haiku, basso).
+- **Domande al mese per bar**: Impostazioni → Lettura con Claude → «Domande all'assistente al mese per bar», di partenza 100; 0 spegne l'assistente. Conta la domanda, non i giri: se Claude usa tre strumenti per rispondere, è una domanda (al massimo 6 giri per domanda nel mese). Il mese dopo si riparte.
+- Ogni giro finisce nel foglio «Letture» come «assistente», con token, costo stimato e gli strumenti usati; il costo si somma a quello del bar nel mese e ai totali, le foto no.
+- Come la lettura, con il servizio limitato o sospeso l'assistente si ferma. Un'app del bar con il ponte di prima (versione 7) non mostra l'assistente.
 
 ## La console
 
@@ -82,7 +91,7 @@ Se la console resta su «Un attimo…», dopo 12 secondi la pagina dice che cosa
 
 Se nel browser usi più account Google, apri la console su Google con quello del ponte, per esempio da una finestra in incognito entrando solo con quell'account; oppure usa l'app, che non dipende dagli account del browser.
 
-Per aggiornare il ponte: si copia di nuovo `apps-script/claude-ponte.gs` da questo repository (su GitHub, «Copy raw file»), si sostituisce il testo nell'editor e si salva, poi Esegui il deployment → Gestisci deployment → la matita → Versione: Nuova versione → Esegui il deployment. L'URL resta lo stesso, e i bar e l'app non si accorgono di niente. Google chiede i permessi nuovi quando servono: sapere chi apre la pagina (per la console), mandare email ed eseguire lo script ogni mattina (per il riepilogo). Si concedono come la prima volta.
+Per aggiornare il ponte (per esempio alla versione 8, che porta l'assistente): si copia di nuovo `apps-script/claude-ponte.gs` da questo repository (su GitHub, «Copy raw file»), si sostituisce il testo nell'editor e si salva, poi Esegui il deployment → Gestisci deployment → la matita → Versione: Nuova versione → Esegui il deployment. L'URL resta lo stesso, e i bar e l'app non si accorgono di niente. Google chiede i permessi nuovi quando servono: sapere chi apre la pagina (per la console), mandare email ed eseguire lo script ogni mattina (per il riepilogo). Si concedono come la prima volta.
 
 ## Sviluppo
 
@@ -96,6 +105,7 @@ Le icone si disegnano da `icone/icon.svg` con `python3 icone/fai_icone.py`. Le p
 
 ```
 node test/check_claude_gs.js
+node test/check_assistente_gs.js
 node test/check_abbonamenti_gs.js
 node test/check_abbina_gs.js
 node test/check_pagina_google.js
@@ -103,6 +113,8 @@ node test/check_qr.js
 python3 test/test_pannello.py
 python3 test/test_app.py
 ```
+
+`check_assistente_gs.js` prova l'assistente nel ponte: la risposta GET che dice se c'è e quante domande restano, le regole del ponte davanti alle istruzioni dell'app, strumenti e conversazione passati a Claude, testo e strumenti nella risposta, domande contate e giri no, tetto del mese e dei giri, 0 che lo spegne, servizio limitato, richieste malformate (ruoli, immagini, strumenti, grandezza) senza chiamare Claude, registro «Letture» e costo nel mese del bar, crediti finiti e rifiuto.
 
 `check_claude_gs.js` fa girare il ponte vero con un foglio e un'API di Claude finti: codici e bar sospesi, tetto del mese che riparte, richiesta (modello, impegno, schema chiuso, foto prima del testo), pulizia di lotto, date e codici a barre, errori dell'API che non consumano foto, registro delle letture; poi il pannello: pagina e azioni solo per il proprietario, stato senza date (google.script.run non le passa) e senza la chiave, chiave provata prima di salvarla, impostazioni usate dalle letture, indirizzo ripulito, bar aggiunti, modificati, sospesi, con un nuovo codice (le letture di prima restano sue) ed eliminati, riga ritrovata dal codice se nel frattempo un bar sparisce, nomi che non diventano formule né rompono la pagina, menu del foglio. `check_abbonamenti_gs.js` fa girare il ponte con foglio, email e attivatori finti e sposta la data: le fasi dell'abbonamento giorno per giorno, le scelte a mano, la prova gratuita, il piano annuale e i fine mese, pagamenti e interventi controllati, avvisi per tutti o per un bar con le date, la risposta all'app (stato, avvisi, contatto) e l'ultimo contatto con la versione, il nuovo codice che si porta dietro pagamenti e avvisi, le regole, il riepilogo per email con il suo attivatore e il foglio «Bar» dei primi ponti che si aggiorna da solo. `check_abbina_gs.js` prova l'app e il ponte con l'orologio spostato: il codice solo per il proprietario, codice sbagliato, cinque errori, scaduto, già usato, vale solo l'ultimo; la chiave che nel ponte resta solo come impronta e non torna mai indietro; le azioni del pannello dall'app, un'azione sconosciuta, chiavi e id sbagliati o strani; l'ultimo uso aggiornato al massimo ogni 10 minuti; lo scollegamento dalla console e da sé, il codice chiesto dall'app per un altro dispositivo, il tetto dei 12 dispositivi, codici casuali, e le letture dei bar che non cambiano. `check_qr.js` prova il QR: Reed-Solomon con errori fino al limite, tutte le 40 versioni con i 4 livelli di correzione create e rilette, due QR di riferimento dell'encoder di OpenCV scritti uguali modulo per modulo e riletti, il link del collegamento in foto sintetiche ruotate, in prospettiva, sfocate e con rumore. Se c'è OpenCV, `python3 test/check_qr_opencv.py` confronta tutte le versioni con il suo encoder e le foto con il suo lettore (qr.js ne legge di più). `check_pagina_google.js` taglia i commenti dagli script della pagina come fa Google prima di servirla (il suo lettore non conosce i template `…`, e due barre di fila in un template, fuori da virgolette, per lui aprono un commento) e controlla che si leggano ancora: è il guasto che fermava la console della versione 4 su Safari.
 

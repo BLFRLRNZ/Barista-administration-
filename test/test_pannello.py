@@ -251,9 +251,12 @@ try:
         check("spento" in toast(pg) and not stato()["triggers"], "riepilogo spento: niente attivatore")
         pg.fill("[data-k='cl.modello']", "claude-inventato-1"); clic(pg, "[data-act=salva-imp]")
         check("non conosce" in testo(pg, "#cfg-err"), "modello sconosciuto: non si salva")
-        pg.fill("[data-k='cl.modello']", "claude-sonnet-5-5"); pg.click("[data-act=impegno][data-v=medium]"); pg.fill("[data-k='cl.cambio']", "0,9"); clic(pg, "[data-act=salva-imp]")
+        check(pg.locator("[data-k='cl.tettoAiuto']").get_attribute("placeholder") == "100", "le domande all'assistente: di partenza 100")
+        pg.fill("[data-k='cl.tettoAiuto']", "-3"); clic(pg, "[data-act=salva-imp]")
+        check("assistente" in testo(pg, "#cfg-err"), "domande all'assistente non valide: non si salva")
+        pg.fill("[data-k='cl.modello']", "claude-sonnet-5-5"); pg.click("[data-act=impegno][data-v=medium]"); pg.fill("[data-k='cl.cambio']", "0,9"); pg.fill("[data-k='cl.tettoAiuto']", "60"); clic(pg, "[data-act=salva-imp]")
         imp = json.loads(stato()["props"]["IMPOSTAZIONI"])
-        check(imp["modello"] == "claude-sonnet-5-5" and imp["impegno"] == "medium" and imp["cambio"] == 0.9 and imp["limitaDopo"] == 25, "Claude: modello, impegno e cambio salvati, le regole restano")
+        check(imp["modello"] == "claude-sonnet-5-5" and imp["impegno"] == "medium" and imp["cambio"] == 0.9 and imp["tettoAiuto"] == 60 and imp["limitaDopo"] == 25, "Claude: modello, impegno, cambio e domande all'assistente salvati, le regole restano")
         pg.screenshot(path=str(DIR / "09_impostazioni.png"), full_page=True, style=SENZA_TOAST)
 
         # ---------- crediti finiti ----------

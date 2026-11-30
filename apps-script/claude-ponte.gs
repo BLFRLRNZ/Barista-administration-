@@ -9,6 +9,8 @@
  *   sospeso l'app va in sola lettura, con i dati sempre visibili ed esportabili;
  * - custodisce la chiave API di Claude (i bar non la vedono mai), legge con Claude le foto delle etichette, conta le
  *   foto del mese di ogni bar e segna ogni lettura nel foglio «Letture»;
+ * - fa parlare l'assistente dell'app del bar: risponde sull'app e sul lavoro del bar, legge i dati con gli strumenti
+ *   dell'app (girano sul telefono del bar) e prepara i moduli da confermare; conta le domande del mese di ogni bar;
  * - ha un pannello: aprendo l'URL dell'app web con il tuo account Google gestisci tutto da lì; ogni mattina, se vuoi,
  *   ti manda per email scadenze e ritardi. A chiunque altro lo stesso indirizzo risponde soltanto che il ponte c'è;
  * - risponde all'app della console sul telefono e sull'iPad (Barista Flow Admin, su GitHub Pages): ogni dispositivo si
@@ -21,6 +23,7 @@ var MODELLO = 'claude-haiku-5-5';
 var IMPEGNO = 'low';                                // effort di Claude: low, medium o high
 var PREZZO_ENTRATA = 0.10, PREZZO_USCITA = 0.50;    // dollari per milione di token (richieste fino a 100.000 token)
 var TETTO = 200;                                    // foto al mese per bar, se nella sua riga non ne scrivi altre
+var TETTO_AIUTO = 100;                              // domande all'assistente al mese per bar
 var PREAVVISO = 7;                                  // giorni prima della scadenza in cui il bar vede il promemoria
 var LIMITA_DOPO = 10;                               // giorni di ritardo dopo i quali il servizio si limita da solo (0: mai)
 var SOSPENDI_DOPO = 30;                             // giorni di ritardo dopo i quali l'app va in sola lettura (0: mai)
@@ -33,7 +36,9 @@ var MAX_BASE64 = 6 * 1024 * 1024;                   // grandezza massima di una 
 var FUSO = 'Europe/Rome';
 var ABBINA_MINUTI = 10, ABBINA_ERRORI = 5;          // il codice per collegare l'app: quanti minuti vale, quanti tentativi sbagliati
 var MAX_DISPOSITIVI = 12;                           // dispositivi collegati all'app: oltre, il meno usato lascia il posto
-var VERSIONE = 7;
+var GIRI_AIUTO = 6;                                 // chiamate a Claude per domanda, al massimo: ogni strumento usato è un giro
+var MAX_AIUTO = 300000;                             // grandezza massima di una richiesta all'assistente (caratteri)
+var VERSIONE = 8;
 
 var FOGLIO_BAR = 'Bar', FOGLIO_LETTURE = 'Letture', FOGLIO_PAGAMENTI = 'Pagamenti', FOGLIO_INTERVENTI = 'Interventi', FOGLIO_AVVISI = 'Avvisi';
 var TESTA_BAR = ['Bar', 'Codice', 'Servizio', 'Foto al mese', 'Foto nel mese', 'Ultima lettura', 'Note', 'Ragione sociale', 'Partita IVA',
@@ -50,7 +55,7 @@ var METODI = ['bonifico', 'contanti', 'carta', 'altro'];
 var STATI_INTERVENTO = ['da fatturare', 'fatturato', 'pagato'];
 var ALLERGENI = ['glutine', 'crostacei', 'uova', 'pesce', 'arachidi', 'soia', 'latte', 'frutta_guscio', 'sedano', 'senape', 'sesamo', 'solfiti', 'lupini', 'molluschi'];
 var CAMPI_DUBBI = ['prodotto', 'ean', 'lotto', 'scadenza', 'confezionamento', 'quantita', 'ingredienti', 'allergeni'];
-var PREDEFINITE = {modello: MODELLO, impegno: IMPEGNO, prezzoEntrata: PREZZO_ENTRATA, prezzoUscita: PREZZO_USCITA, tetto: TETTO, indirizzo: '',
+var PREDEFINITE = {modello: MODELLO, impegno: IMPEGNO, prezzoEntrata: PREZZO_ENTRATA, prezzoUscita: PREZZO_USCITA, tetto: TETTO, tettoAiuto: TETTO_AIUTO, indirizzo: '',
   preavviso: PREAVVISO, limitaDopo: LIMITA_DOPO, sospendiDopo: SOSPENDI_DOPO, contatto: '', cambio: CAMBIO,
   emailAttiva: false, emailOra: ORA_EMAIL, email: '', emailSempre: false};
 
@@ -65,15 +70,18 @@ function apriPannello() {
 /* ---------- richieste ---------- */
 // GET ?codice=…&app=… (dall'app del bar): abbonamento, avvisi e foto rimaste; il ponte segna quando il bar si è fatto vivo.
 // GET senza codice: al proprietario del ponte, entrato con il suo account Google, il pannello; agli altri solo che il ponte c'è.
-// POST (testo JSON): {codice, cosa: 'lotto' | 'articolo', foto: [{tipo, dati}], articolo, fornitore} legge l'etichetta.
+// POST (testo JSON): {codice, cosa: 'lotto' | 'articolo', foto: [{tipo, dati}], articolo, fornitore} legge l'etichetta;
+// {codice, cosa: 'assistente', sistema, strumenti, messaggi, domanda} è un giro dell'assistente.
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.codice) {
     var b = trovaBar(p.codice);
     if (b.errore) return json({ok: false, errore: b.errore});
     visto_(b.codice, p.app);
+    var ta = tettoAiuto_();
     return json({ok: true, bar: b.nome, tetto: b.tetto, usate: b.usate, rimaste: Math.max(0, b.tetto - b.usate), versione: VERSIONE,
-      lettura: b.abb.stato === 'attivo', servizio: perIlBar_(b.abb), avvisi: avvisiPer_(b.codice), contatto: imp_().contatto});
+      lettura: b.abb.stato === 'attivo', servizio: perIlBar_(b.abb), avvisi: avvisiPer_(b.codice), contatto: imp_().contatto,
+      assistente: b.abb.stato === 'attivo' && ta > 0, assistenteTetto: ta, assistenteRimaste: Math.max(0, ta - usoAiuto_(b.codice).n)});
   }
   if (proprietario_()) return paginaPannello_();
   return json({ok: true, servizio: 'barista-flow-claude', versione: VERSIONE,
@@ -84,6 +92,7 @@ function doPost(e) {
   try { p = JSON.parse((e && e.postData && e.postData.contents) || '{}') || {}; } catch (err) { return json({ok: false, errore: 'richiesta'}); }
   if (p.cosa === 'abbina') return json(abbina_(p));         // l'app della console si collega con il codice di 6 cifre
   if (p.cosa === 'pannello') return json(pannelloApp_(p));  // l'app della console, già collegata: le stesse azioni del pannello
+  if (p.cosa === 'assistente') return json(assistente_(p)); // l'assistente dell'app del bar
   return json(leggi(p));
 }
 function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -114,6 +123,77 @@ function leggi(p) {
   return merge({ok: true, dati: dati}, resto);
 }
 function merge(a, b) { for (var k in b) a[k] = b[k]; return a; }
+
+/* ---------- l'assistente dell'app del bar ----------
+   L'app manda le sue istruzioni (la guida dell'app, la data, il bar), i suoi strumenti e la conversazione. Gli
+   strumenti girano sul telefono del bar: leggono i dati dell'app e preparano i moduli, che la persona controlla e
+   salva; qui passano solo le domande, le risposte e i risultati che servono. Il ponte mette davanti le sue regole,
+   conta le domande del mese (domanda: true quando la persona scrive, non quando l'app risponde a uno strumento) e
+   segna ogni giro nel foglio «Letture», con il costo, che si somma a quello del bar nel mese. */
+var REGOLE_AIUTO = 'Sei l’assistente di Barista Flow, il gestionale di un bar con laboratorio: produzione e lotti, schede tecniche, magazzino, ' +
+  'acquisti e fatture, prezzi, HACCP. Parli con chi lavora nel bar, dentro l’app. Rispondi in italiano, breve e chiaro: si legge sul telefono.\n' +
+  'Aiuti solo con l’app e con il lavoro del bar (produzione, magazzino, acquisti, conservazione, allergeni, etichette, HACCP). Per tutto il resto ' +
+  'rispondi con gentilezza che puoi aiutare solo con queste cose.\n' +
+  'Per i dati del bar usa gli strumenti dell’app: non inventare mai numeri, lotti, date, prezzi o nomi. Per registrare qualcosa usa gli strumenti ' +
+  'che preparano il modulo: l’app lo apre compilato, la persona controlla e salva; non dire mai che hai già registrato o salvato.\n' +
+  'Su regole sanitarie e di legge dai indicazioni generali e consiglia di sentire il consulente HACCP o l’ASL per i casi concreti. Se non sai, ' +
+  'o l’app non lo fa, dillo e suggerisci «Chiama l’assistenza» in Impostazioni → Aiuto.';
+var BLOCCHI_AIUTO = ['text', 'tool_use', 'tool_result'];
+function assistente_(p) {
+  var b = trovaBar(p.codice);
+  if (b.errore) return {ok: false, errore: b.errore};
+  if (b.abb.stato !== 'attivo') return {ok: false, errore: b.abb.stato};   // limitato o sospeso: come la lettura
+  var msg = Array.isArray(p.messaggi) ? p.messaggi : [], tools = Array.isArray(p.strumenti) ? p.strumenti : [], sis = typeof p.sistema === 'string' ? p.sistema : '';
+  if (!messaggiOk_(msg) || tools.length > 40 || !tools.every(strumentoOk_) || sis.length > 80000
+    || JSON.stringify(msg).length + JSON.stringify(tools).length + sis.length > MAX_AIUTO) return {ok: false, errore: 'richiesta'};
+  var c = imp_(), tetto = tettoAiuto_(), u = usoAiuto_(b.codice), domanda = p.domanda === true;
+  if ((domanda && u.n >= tetto) || u.chiamate >= tetto * GIRI_AIUTO) return {ok: false, errore: 'tetto', tetto: tetto, rimaste: Math.max(0, tetto - u.n)};
+  var body = {model: c.modello, max_tokens: 1500, system: [{type: 'text', text: REGOLE_AIUTO}].concat(sis ? [{type: 'text', text: sis}] : []),
+    messages: msg, output_config: {effort: c.impegno}};
+  if (tools.length) body.tools = tools;
+  var r = chiama(body);
+  if (!r.ok) { segnaAiuto_(b, 0, 0, r.errore + (r.messaggio ? ' · ' + r.messaggio : '')); return {ok: false, errore: r.errore}; }
+  var j = r.j, us = j.usage || {}, tin = (us.input_tokens || 0) + (us.cache_creation_input_tokens || 0) + (us.cache_read_input_tokens || 0), tout = us.output_tokens || 0;
+  var n = contaAiuto_(b, domanda, costo_(tin, tout)), resto = {tetto: tetto, rimaste: Math.max(0, tetto - n)};
+  var cont = (j.content || []).filter(function (x) { return x && (x.type === 'text' || x.type === 'tool_use'); }).map(function (x) {
+    return x.type === 'text' ? {type: 'text', text: String(x.text || '')} : {type: 'tool_use', id: String(x.id || ''), name: String(x.name || ''), input: x.input && typeof x.input === 'object' ? x.input : {}};
+  });
+  var fine = String(j.stop_reason || '');
+  segnaAiuto_(b, tin, tout, fine === 'refusal' ? 'rifiuto' : fine === 'max_tokens' ? 'risposta troncata' : fine === 'tool_use' ? 'strumenti: ' + cont.filter(function (x) { return x.type === 'tool_use'; }).map(function (x) { return x.name; }).join(', ') : 'ok');
+  if (fine === 'refusal') return merge({ok: false, errore: 'rifiuto'}, resto);
+  return merge({ok: true, contenuto: cont, fine: fine}, resto);
+}
+function tettoAiuto_() { var t = Number(imp_().tettoAiuto); return t >= 0 && t === Math.floor(t) ? t : TETTO_AIUTO; }   // 0: assistente spento
+function messaggiOk_(m) {   // la conversazione come la vuole Claude: si alternano persona e assistente, solo testo e strumenti
+  if (!m.length || m.length > 80 || m[0].role !== 'user') return false;
+  return m.every(function (x, i) {
+    if (!x || (x.role !== 'user' && x.role !== 'assistant') || (i > 0 && x.role === m[i - 1].role)) return false;
+    if (typeof x.content === 'string') return x.content.length > 0 && x.content.length <= 20000;
+    return Array.isArray(x.content) && x.content.length > 0 && x.content.length <= 40 && x.content.every(function (k) { return k && BLOCCHI_AIUTO.indexOf(k.type) >= 0; });
+  });
+}
+function strumentoOk_(t) { return !!t && /^[a-z_][a-z0-9_]{0,63}$/.test(String(t.name || '')) && typeof t.description === 'string' && !!t.input_schema && typeof t.input_schema === 'object'; }
+function usoAiuto_(c) {   // domande, giri e costo dell'assistente del bar nel mese in corso
+  var x; try { x = JSON.parse(PropertiesService.getScriptProperties().getProperty('aiuto|' + c) || '{}') || {}; } catch (e) { x = {}; }
+  return x.mese === mese() ? {n: Number(x.n) || 0, chiamate: Number(x.chiamate) || 0, costo: Number(x.costo) || 0} : {n: 0, chiamate: 0, costo: 0};
+}
+function contaAiuto_(b, domanda, costo) {   // come conta(): il costo va anche nel mese del bar e nei totali, le foto no
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var pr = PropertiesService.getScriptProperties(), m = mese(), u = usoAiuto_(b.codice), co = Number(costo) || 0;
+    if (domanda) u.n += 1;
+    u.chiamate += 1; u.costo = tondo_(u.costo + co);
+    pr.setProperty('aiuto|' + b.codice, JSON.stringify({mese: m, n: u.n, chiamate: u.chiamate, costo: u.costo}));
+    var f = usoRec_(pr, b.codice); pr.setProperty('uso|' + b.codice, JSON.stringify({mese: m, n: f.n, costo: tondo_(f.costo + co)}));
+    var tot = mesiRec_(pr), t = tot[m] || {f: 0, c: 0, l: 0};
+    t.c = tondo_(t.c + co); t.a = (t.a || 0) + (domanda ? 1 : 0); tot[m] = t;
+    pr.setProperty('MESI', JSON.stringify(tot));
+    return u.n;
+  } finally { lock.releaseLock(); }
+}
+function segnaAiuto_(b, tin, tout, esito) {
+  foglio(FOGLIO_LETTURE, TESTA_LETTURE).appendRow([new Date(), cella_(b.nome), b.codice, 'assistente', 0, tin, tout, costo_(tin, tout), cella_(String(esito).slice(0, 300))]);
+}
 
 function richiesta(p, cosa) {
   var art = String(p.articolo || '').replace(/\s+/g, ' ').trim().slice(0, 80), forn = String(p.fornitore || '').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -463,6 +543,7 @@ function salvaImpostazioni_(d) {
   if (d.prezzoUscita != null) x.prezzoUscita = numero_(d.prezzoUscita);
   if (!(x.prezzoEntrata >= 0 && x.prezzoEntrata <= 1000 && x.prezzoUscita >= 0 && x.prezzoUscita <= 1000)) return no_('I prezzi sono dollari per milione di token: numeri fra 0 e 1000.');
   if (d.tetto != null) { x.tetto = String(d.tetto).trim() === '' ? TETTO : intero(d.tetto, 1, 100000); if (x.tetto === null) return no_('Le foto al mese sono un numero intero fra 1 e 100.000.'); }
+  if (d.tettoAiuto != null) { x.tettoAiuto = String(d.tettoAiuto).trim() === '' ? TETTO_AIUTO : intero(d.tettoAiuto, 0, 100000); if (x.tettoAiuto === null) return no_('Le domande all’assistente sono un numero intero fra 0 e 100.000 (0: assistente spento).'); }
   if (d.indirizzo != null) { var ind = indirizzo_(d.indirizzo); if (ind.errore) return no_(ind.errore); x.indirizzo = ind.url; }
   if (d.preavviso != null) { x.preavviso = intero(d.preavviso, 0, 60); if (x.preavviso === null) return no_('Il preavviso è un numero di giorni fra 0 e 60.'); }
   if (d.limitaDopo != null) { x.limitaDopo = intero(d.limitaDopo, 0, 365); if (x.limitaDopo === null) return no_('Dopo quanti giorni limitare: un numero fra 0 e 365 (0: mai).'); }
@@ -704,7 +785,7 @@ function precedenti_(pr, c) { var x; try { x = JSON.parse(pr.getProperty('prima|
 function mesiRec_(pr) { var x; try { x = JSON.parse(pr.getProperty('MESI') || '{}') || {}; } catch (e) { x = {}; } return x; }
 function mesi_(pr) {
   var x = mesiRec_(pr);
-  return Object.keys(x).sort().reverse().slice(0, 12).map(function (m) { var t = x[m] || {}; return {mese: m, foto: Number(t.f) || 0, costo: Number(t.c) || 0, letture: Number(t.l) || 0}; });
+  return Object.keys(x).sort().reverse().slice(0, 12).map(function (m) { var t = x[m] || {}; return {mese: m, foto: Number(t.f) || 0, costo: Number(t.c) || 0, letture: Number(t.l) || 0, domande: Number(t.a) || 0}; });
 }
 
 /* ---------- il riepilogo del mattino, per email ---------- */
@@ -2197,6 +2278,8 @@ var PANNELLO = [
 "      <div class=\"fld\"><span>Impegno</span><div class=\"seg sm\" role=\"group\" aria-label=\"Impegno\">${imp('low')}${imp('medium')}${imp('high')}</div></div>",
 "      <p class=\"hint\">Basso basta per lotti e scadenze, ed è il più veloce ed economico.</p>",
 "      <label class=\"fld\"><span>Foto al mese per bar, se nella sua scheda non ne scrivi altre</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tetto\" value=\"${esc(c.tetto)}\" placeholder=\"${esc(p.tetto)}\" autocomplete=\"off\"></label>",
+"      <label class=\"fld\"><span>Domande all’assistente al mese per bar</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tettoAiuto\" value=\"${esc(c.tettoAiuto ?? '')}\" placeholder=\"${esc(p.tettoAiuto ?? 100)}\" autocomplete=\"off\"></label>",
+"      <p class=\"hint\" style=\"margin-top:-6px\">L’assistente nell’app del bar risponde, legge i dati dell’app e prepara i moduli da confermare. Ogni domanda finisce nel foglio «Letture» con il suo costo; 0 lo spegne.</p>",
 "      <h3 style=\"margin-top:20px\">Prezzi per il costo stimato</h3>",
 "      <div class=\"g2\"><label class=\"fld\"><span>Entrata ($ per milione di token)</span><input type=\"text\" inputmode=\"decimal\" data-k=\"cl.prezzoEntrata\" value=\"${esc(prezzo(c.prezzoEntrata))}\" autocomplete=\"off\"></label>",
 "        <label class=\"fld\"><span>Uscita ($ per milione di token)</span><input type=\"text\" inputmode=\"decimal\" data-k=\"cl.prezzoUscita\" value=\"${esc(prezzo(c.prezzoUscita))}\" autocomplete=\"off\"></label></div>",

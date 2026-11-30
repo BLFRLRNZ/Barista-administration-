@@ -26,7 +26,7 @@ setTimeout(function () {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Barista Flow Admin</title>
 <meta name="description" content="La console del servizio di Barista Flow: clienti, abbonamenti, incassi, letture con Claude e avvisi ai bar.">
-<meta name="barista-admin-versione" content="fa17f2c1d546">
+<meta name="barista-admin-versione" content="0677af14596c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone/icon-180.png">
@@ -1344,6 +1344,8 @@ function vistaImpostazioni() {
       <div class="fld"><span>Impegno</span><div class="seg sm" role="group" aria-label="Impegno">${imp('low')}${imp('medium')}${imp('high')}</div></div>
       <p class="hint">Basso basta per lotti e scadenze, ed è il più veloce ed economico.</p>
       <label class="fld"><span>Foto al mese per bar, se nella sua scheda non ne scrivi altre</span><input type="text" inputmode="numeric" data-k="cl.tetto" value="${esc(c.tetto)}" placeholder="${esc(p.tetto)}" autocomplete="off"></label>
+      <label class="fld"><span>Domande all’assistente al mese per bar</span><input type="text" inputmode="numeric" data-k="cl.tettoAiuto" value="${esc(c.tettoAiuto ?? '')}" placeholder="${esc(p.tettoAiuto ?? 100)}" autocomplete="off"></label>
+      <p class="hint" style="margin-top:-6px">L’assistente nell’app del bar risponde, legge i dati dell’app e prepara i moduli da confermare. Ogni domanda finisce nel foglio «Letture» con il suo costo; 0 lo spegne.</p>
       <h3 style="margin-top:20px">Prezzi per il costo stimato</h3>
       <div class="g2"><label class="fld"><span>Entrata ($ per milione di token)</span><input type="text" inputmode="decimal" data-k="cl.prezzoEntrata" value="${esc(prezzo(c.prezzoEntrata))}" autocomplete="off"></label>
         <label class="fld"><span>Uscita ($ per milione di token)</span><input type="text" inputmode="decimal" data-k="cl.prezzoUscita" value="${esc(prezzo(c.prezzoUscita))}" autocomplete="off"></label></div>
