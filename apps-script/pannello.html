@@ -284,6 +284,10 @@ body.lock #toast{bottom:calc(env(safe-area-inset-bottom) + 18px)}
 <div id="toast" aria-live="polite"></div>
 <script>
 "use strict";
+/* Attenzione: prima di servire la pagina Google toglie i commenti dagli script, con un lettore che non conosce i template
+   (le stringhe fra apici inversi). Due barre di fila dentro un template, fuori da virgolette, per lui aprono un commento:
+   il resto della riga sparisce e lo script non parte più. Quindi gli indirizzi web vanno in stringhe normali, o dentro
+   le virgolette di un attributo, e nelle regex le due barre si scrivono \/{2}. La prova è test/check_pagina_google.js. */
 window.__parte = 1;   // per il guardiano: lo script è partito
 let ST = /*STATO*/null;   // lo stato arriva già dentro la pagina; dopo ogni azione lo rimanda il ponte
 const ERRORE_PONTE = /*ERRORE*/'';   // se il ponte non è riuscito a preparare lo stato, il perché (lo scrive il ponte)
@@ -378,7 +382,7 @@ async function viaApp(azione, dati) {
 function pulisciPonte(u) {
   u = String(u || '').trim();
   const m = /^https:\/\/script\.google\.com\/(macros|a\/macros\/[a-z0-9.-]+)(?:\/u\/\d+)?\/s\/([\w-]{20,})\/(exec|dev)\/?(?:[?#].*)?$/i.exec(u);
-  if (m) return m[3].toLowerCase() === 'dev' ? 'dev' : `https://script.google.com/${m[1]}/s/${m[2]}/exec`;
+  if (m) return m[3].toLowerCase() === 'dev' ? 'dev' : 'https://script.google.com/' + m[1] + '/s/' + m[2] + '/exec';
   return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/\S+$/i.test(u) ? u : '';   // il ponte finto delle prove
 }
 function nomeDispositivo() {
@@ -642,7 +646,7 @@ function vistaImpostazioni() {
 // i dispositivi con l'app della console: ognuno si collega con un codice e si scollega da qui
 function cardApp() {
   const ds = ST.dispositivi || [], c = APP ? coll() : null, qui = c ? c.disp : '';
-  const link = ST.app ? `<a href="${esc(ST.app)}" target="_blank" rel="noopener">${esc(ST.app.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : 'l’indirizzo dell’app';
+  const link = ST.app ? `<a href="${esc(ST.app)}" target="_blank" rel="noopener">${esc(ST.app.replace(/^https?:\/{2}/, '').replace(/\/$/, ''))}</a>` : 'l’indirizzo dell’app';
   const righe = ds.map(d => `<div class="row ro disp"><span class="m"><b>${esc(d.nome)}${d.id === qui ? ' (questo)' : ''}</b><span>Collegato ${esc(quando(d.creato))}${d.visto && d.visto - d.creato > 60000 ? ` · ultimo uso ${esc(quando(d.visto))}` : ''}</span></span>
       <span class="s"><button type="button" class="btn sm" data-act="scollega-disp" data-id="${esc(d.id)}">Scollega</button></span></div>`).join('');
   return `<section class="card" id="cfg-app"><h3>App sul telefono</h3>
@@ -699,7 +703,7 @@ const FOGLI = {
         <p class="hint" style="text-align:center">Scade alle ${esc(ora2(s.scade))}.</p>
         ${ind ? `<div class="kv"><span>Indirizzo del ponte, da incollare la prima volta</span><div class="val"><span class="url">${esc(ind)}</span><button type="button" class="btn icon" data-act="copia" data-v="${esc(ind)}" aria-label="Copia l’indirizzo">${I.copy}</button></div></div>`
           : '<p class="hint">La prima volta l’app chiede anche l’indirizzo del ponte: è quello di questa pagina, che finisce con /exec. Salvalo in «Indirizzo per i bar» e qui comparirà da copiare.</p>'}
-        ${ST.app ? `<p class="hint">L’app si apre da <a href="${esc(ST.app)}" target="_blank" rel="noopener">${esc(ST.app.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>.</p>` : ''}`,
+        ${ST.app ? `<p class="hint">L’app si apre da <a href="${esc(ST.app)}" target="_blank" rel="noopener">${esc(ST.app.replace(/^https?:\/{2}/, '').replace(/\/$/, ''))}</a>.</p>` : ''}`,
       piede: '<button type="button" class="btn pri" data-act="abbina-fatto">Fatto</button>'};
   },
   chiave: () => ({titolo: 'Chiave API di Claude',

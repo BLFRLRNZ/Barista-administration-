@@ -31,7 +31,7 @@ const sbagliato = c => String((+c + 1) % 1000000).padStart(6, '0');
 
 // codice sbagliato: si riprova, ma non all'infinito
 r = post({cosa: 'abbina', codice: sbagliato(cod), nome: 'iPhone'});
-check(!r.ok && r.errore === 'codice' && r.versione === 5 && /non è giusto/.test(r.messaggio), 'codice sbagliato: si può riprovare, e il ponte dice la sua versione');
+check(!r.ok && r.errore === 'codice' && r.versione === 6 && /non è giusto/.test(r.messaggio), 'codice sbagliato: si può riprovare, e il ponte dice la sua versione');
 for (let i = 0; i < 3; i++) post({cosa: 'abbina', codice: sbagliato(cod), nome: 'iPhone'});
 r = post({cosa: 'abbina', codice: sbagliato(cod), nome: 'iPhone'});
 check(!r.ok && r.errore === 'scaduto' && /Troppi codici sbagliati/.test(r.messaggio), 'al quinto codice sbagliato il codice non vale più');
@@ -48,7 +48,7 @@ check(!r.ok && r.errore === 'scaduto' && /non vale più/.test(r.messaggio) && !s
 cod = s.pannello('abbina').abbina.codice;
 now += min(3);
 r = post({cosa: 'abbina', codice: cod.slice(0, 3) + ' ' + cod.slice(3), nome: '  iPhone   di Lorenzo  '});
-check(r.ok && /^[0-9a-f]{12}$/.test(r.disp) && /^[0-9a-f]{64}$/.test(r.chiave) && r.nome === 'iPhone di Lorenzo' && r.account === OWNER && r.versione === 5,
+check(r.ok && /^[0-9a-f]{12}$/.test(r.disp) && /^[0-9a-f]{64}$/.test(r.chiave) && r.nome === 'iPhone di Lorenzo' && r.account === OWNER && r.versione === 6,
   `abbinato: id, chiave di 64 cifre esadecimali, nome ripulito, account del ponte: ${JSON.stringify({...r, chiave: r.chiave && r.chiave.length})}`);
 const tel = {disp: r.disp, chiave: r.chiave};
 check(!s.props.has('ABBINA'), 'il codice usato sparisce');
@@ -60,7 +60,7 @@ check(![...s.props.values()].some(v => v.includes(tel.chiave)), 'la chiave in ch
 // l'app usa il pannello con la chiave
 const app = (k, azione, dati) => post({cosa: 'pannello', disp: k.disp, chiave: k.chiave, azione, dati});
 r = app(tel, 'stato');
-check(r.ok && r.stato && r.stato.account === OWNER && r.stato.versione === 5 && r.stato.app === 'https://blfrlrnz.github.io/Barista-administration-/', 'dall’app: lo stato del pannello, con l’indirizzo dell’app');
+check(r.ok && r.stato && r.stato.account === OWNER && r.stato.versione === 6 && r.stato.app === 'https://blfrlrnz.github.io/Barista-administration-/', 'dall’app: lo stato del pannello, con l’indirizzo dell’app');
 const d0 = r.stato.dispositivi;
 check(d0.length === 1 && d0[0].id === tel.disp && d0[0].nome === 'iPhone di Lorenzo' && d0[0].creato === now && !('h' in d0[0]), 'nello stato l’elenco dei dispositivi, senza impronte');
 check(JSON.stringify(r.stato).indexOf(tel.chiave) < 0, 'la chiave non torna mai indietro');
@@ -130,7 +130,7 @@ check(r.ok && r.nome === 'iPhone dall’editor', 'e con quel codice l’app si c
 const pag = s.doGet({parameter: {}});
 check(pag.html && pag.html.includes("const GOOGLE = true ||") && !pag.html.includes('/*GOOGLE*/'), 'la pagina su Google sa di essere su Google: il ponte lo scrive');
 check(pag.html.indexOf('window.__guasti') < pag.html.indexOf('let ST ='), 'il guardiano viene prima dello script della console');
-check(pag.html.includes('var v = 5,') && pag.html.includes("const ERRORE_PONTE = \"\";") && !/\/\*(PONTE|ERRORE|GOOGLE|STATO)\*\//.test(pag.html), 'il ponte riempie i segnaposti: versione per il guardiano, nessun errore');
+check(pag.html.includes('var v = 6,') && pag.html.includes("const ERRORE_PONTE = \"\";") && !/\/\*(PONTE|ERRORE|GOOGLE|STATO)\*\//.test(pag.html), 'il ponte riempie i segnaposti: versione per il guardiano, nessun errore');
 // se lo stato non si può preparare, la pagina porta il perché (e niente stato)
 const statoVero = s.stato_;
 s.stato_ = () => { throw new Error('Servizio Fogli non disponibile <ora>'); };
@@ -142,7 +142,7 @@ check(rotta.includes('let ST = null;') && rotta.includes('const ERRORE_PONTE = "
 r = post({codice: 'BF-ZZZZ-ZZZZ', cosa: 'lotto', foto: [{tipo: 'image/jpeg', dati: 'AAEC/w=='}]});
 check(r.ok === false && r.errore === 'codice' && !('versione' in r), 'le letture dei bar non cambiano: codice sconosciuto come prima');
 chi = '';
-check(out(s.doGet({parameter: {}})).versione === 5, 'senza codice il ponte risponde che c’è, con la versione 5');
+check(out(s.doGet({parameter: {}})).versione === 6, 'senza codice il ponte risponde che c’è, con la versione 6');
 
 console.log(fails ? `\n${fails} controlli falliti` : '\nApp della console e ponte: tutto a posto');
 process.exit(fails ? 1 : 0);
