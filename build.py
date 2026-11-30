@@ -9,6 +9,9 @@ import hashlib, json, pathlib, re
 
 root = pathlib.Path(__file__).resolve().parent
 pan = (root / "apps-script" / "pannello.html").read_text(encoding="utf-8")
+assert pan.count("<!--QR-->\n") == 1, "atteso un solo segnaposto <!--QR--> in pannello.html"
+# il QR (crearlo per collegare un dispositivo, leggerlo dalla fotocamera) sta in un file suo: entra nella pagina qui
+pan = pan.replace("<!--QR-->\n", "<script>\n" + (root / "apps-script" / "qr.js").read_text(encoding="utf-8") + "</script>\n")
 assert pan.count("/*STATO*/null") == 1, "atteso un solo segnaposto dello stato in pannello.html"
 assert pan.count("<!--APP-->\n") == 1, "atteso un solo segnaposto <!--APP--> nella testa di pannello.html"
 for seg in ("/*ERRORE*/''", "/*GOOGLE*/false", "/*PONTE*/0"):   # li riempie il ponte; nell'app restano come sono

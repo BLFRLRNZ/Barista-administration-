@@ -57,7 +57,7 @@ s.pannello('aggiungi', {nome: 'Bar Prova', ragione: 'Bar Prova s.r.l.', referent
 const pag = s.doGet({parameter: {}}).html;
 check(pag && pag.includes('let ST = {'), 'la pagina del proprietario, con lo stato dentro');
 const ss = scripts(pag);
-check(ss.length === 2, `due script nella pagina (${ss.length})`);
+check(ss.length === 3, `tre script nella pagina: guardiano, QR, console (${ss.length})`);
 ss.forEach((js, k) => {
   check(!leggibile(js), `script ${k + 1}: si legge così com'è`);
   const e = leggibile(comeGoogle(js));

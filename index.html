@@ -26,7 +26,7 @@ setTimeout(function () {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Barista Flow Admin</title>
 <meta name="description" content="La console del servizio di Barista Flow: clienti, abbonamenti, incassi, letture con Claude e avvisi ai bar.">
-<meta name="barista-admin-versione" content="7a8c396fe44c">
+<meta name="barista-admin-versione" content="fa17f2c1d546">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone/icon-180.png">
@@ -103,10 +103,10 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 
 /* barra in basso */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));max-width:720px;margin:0 auto;padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);background:color-mix(in srgb,var(--surf) 92%,transparent);backdrop-filter:saturate(160%) blur(18px);-webkit-backdrop-filter:saturate(160%) blur(18px);border-top:1px solid var(--line)}
-.tabs button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:52px;padding:4px 0 2px;border:0;border-radius:12px;background:none;color:var(--ink2);font-size:11.5px;font-weight:550;letter-spacing:.01em;cursor:pointer}
-.tabs button svg.i{width:23px;height:23px}
-.tabs button[aria-current=page]{color:var(--pri)}
-.tabs button[aria-current=page] svg.i{stroke-width:2}
+.tabs>button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:52px;padding:4px 0 2px;border:0;border-radius:12px;background:none;color:var(--ink2);font-size:11.5px;font-weight:550;letter-spacing:.01em;cursor:pointer}
+.tabs>button svg.i{width:23px;height:23px}
+.tabs>button[aria-current=page]{color:var(--pri)}
+.tabs>button[aria-current=page] svg.i{stroke-width:2}
 .tabs .n{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;line-height:18px}
 @media (min-width:760px){.tabs{border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0}}
 
@@ -279,6 +279,75 @@ body.lock #toast{bottom:calc(env(safe-area-inset-bottom) + 18px)}
 .codice-in{font-family:var(--mono);font-size:22px;letter-spacing:.12em;font-variant-numeric:tabular-nums}
 .row.disp{cursor:default}
 .lnk{border:0;padding:0;background:none;color:var(--pri);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.btn.grande{height:56px;font-size:16.5px;border-radius:14px}
+.btn.grande svg.i{width:22px;height:22px}
+.oppure{display:flex;align-items:center;gap:12px;margin:18px 0 14px;color:var(--ink3);font-size:13px;font-weight:550}
+.oppure::before,.oppure::after{content:"";flex:1;border-top:1px solid var(--line)}
+.qr-box{display:grid;justify-items:center;gap:10px;margin:2px 0 4px}
+.qr{width:min(300px,76vw);padding:10px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px var(--edge),var(--sh1)}
+.qr svg{display:block;width:100%;height:auto}
+.qr-testo{margin:0;max-width:340px;text-align:center;font-size:14.5px;color:var(--ink2)}
+.qr-testo b{color:var(--ink)}
+.codice-grande.medio{margin:6px 0 2px;font-size:32px}
+/* il cliente scelto nell'elenco, mentre la sua scheda è aperta accanto */
+.row.sel{background:var(--pritint)}
+.row.sel .chev{color:var(--pri)}
+/* colonne affiancate quando c'è posto: sul telefono una sotto l'altra */
+#app{container-type:inline-size}
+.colonne>.col+.col{margin-top:28px}
+.nav-top,.nav-piede{display:none}
+@container (min-width:760px){
+  .cifre{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .list.clienti .row .m{grid-template-columns:minmax(0,1.45fr) minmax(0,1.15fr) minmax(0,.9fr);align-items:center;column-gap:24px}
+  .colonne{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 32px;align-items:start}
+  .colonne.largo{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+  .colonne.uno{display:block}
+  .colonne>.col+.col{margin-top:0}
+  .colonne>.col>h2:first-child,.colonne>.col>.hd:first-child{margin-top:0}
+  .colonne>.col>h2:first-child{min-height:38px}   /* alla stessa altezza della testata con il pulsante, nell'altra colonna */
+  .griglia-imp{columns:2;column-gap:16px}
+  .griglia-imp>.card{break-inside:avoid}
+}
+/* schermi grandi (iPad in orizzontale, computer): le sezioni a sinistra, la pagina larga */
+@media (min-width:1000px){
+  :root{--nav:244px}
+  body.con-nav{padding-bottom:0}
+  body.con-nav .top,body.con-nav .foot{display:none}
+  body.con-nav .wrap{max-width:none;margin:0 0 0 var(--nav);padding:30px 44px 48px}
+  body.con-nav #app{max-width:1160px;margin:0 auto}
+  body.con-nav .hero{margin-top:6px}
+  body.con-nav #toast{left:var(--nav);bottom:28px}
+  .tabs{top:0;right:auto;bottom:0;width:var(--nav);max-width:none;margin:0;display:flex;flex-direction:column;gap:2px;padding:calc(env(safe-area-inset-top) + 22px) 14px 16px;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--surf);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .tabs .nav-top{display:flex;align-items:center;gap:11px;margin:0 6px 24px}
+  .tabs>button{flex-direction:row;justify-content:flex-start;gap:12px;min-height:46px;padding:0 12px;font-size:15px;letter-spacing:0}
+  .tabs>button svg.i{width:21px;height:21px}
+  .tabs>button:hover{background:var(--surf2);color:var(--ink)}
+  .tabs>button[aria-current=page]{background:var(--pritint);color:var(--pri);font-weight:650}
+  .tabs .n{position:static;margin-left:auto}
+  .tabs .nav-piede{display:grid;gap:2px;margin-top:auto;padding:14px 6px 0;border-top:1px solid var(--line)}
+  .tabs .nav-piede small{font-size:12.5px;line-height:1.45;color:var(--ink3);overflow-wrap:anywhere}
+  .tabs .nav-piede .btn{justify-content:flex-start;gap:10px;height:40px;margin:0 0 6px;padding:0 10px;background:transparent;box-shadow:none;color:var(--ink2);font-weight:550}
+  .tabs .nav-piede .btn:hover{background:var(--surf2);color:var(--ink)}
+}
+/* e con ancora più posto: la scheda del cliente resta aperta accanto all'elenco, che si può ancora usare */
+@media (min-width:1100px){
+  :root{--dock:min(480px,38vw)}
+  body.dock .wrap{margin-right:var(--dock)}
+  body.dock #toast{right:var(--dock)}
+  body.lock.dock{overflow:auto}
+  #sheet.dock{left:auto;width:var(--dock);align-items:stretch}
+  #sheet.dock .scrim{display:none}
+  #sheet.dock .sheet{max-width:none;max-height:none;height:100%;border-radius:0;box-shadow:none;border-left:1px solid var(--line);animation:da-destra .22s cubic-bezier(.2,.85,.25,1)}
+  #sheet.dock .sh-head{padding-top:calc(env(safe-area-inset-top) + 18px)}
+}
+@keyframes da-destra{from{transform:translateX(28px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){#sheet.dock .sheet{animation:none}}
+#scanner{position:fixed;inset:0;z-index:80;background:#000;color:#fff}
+#scanner video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sc-mirino{position:absolute;left:50%;top:44%;width:min(68vw,68vh,340px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:22px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45);outline:3px solid rgba(255,255,255,.9);outline-offset:-3px}
+.sc-sotto{position:absolute;left:0;right:0;bottom:0;display:grid;justify-items:center;gap:12px;padding:16px 20px calc(env(safe-area-inset-bottom) + 22px);text-align:center}
+.sc-sotto p{margin:0;max-width:360px;font-size:15.5px;font-weight:550;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.sc-sotto .btn{min-width:160px;background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 </style>
 </head>
 <body>
@@ -293,6 +362,529 @@ body.lock #toast{bottom:calc(env(safe-area-inset-bottom) + 18px)}
 <nav class="tabs" id="tabs" aria-label="Sezioni" hidden></nav>
 <div id="sheet" hidden></div>
 <div id="toast" aria-live="polite"></div>
+<script>
+/* QR della console: lo crea (nella pagina su Google e nell'app, per collegare un dispositivo) e lo legge dalla
+   fotocamera (nell'app, con «Inquadra il QR»). Testo in modalità byte (UTF-8). Nessuna libreria: le stesse tabelle
+   servono a scrivere e a leggere, con il metodo della norma ISO/IEC 18004.
+   Non si incolla su Google: build.py lo mette dentro la pagina della console. Prove: test/check_qr.js.
+   Niente template fra apici inversi qui dentro: Google, prima di servire la pagina, toglie i commenti con un lettore
+   che non li conosce (vedi pannello.html). */
+var QR = (function () {
+  'use strict';
+
+  /* ---------- campo GF(256), polinomio 0x11D ---------- */
+  var ESP = new Uint8Array(512), LOG = new Uint8Array(256);
+  (function () {
+    var x = 1;
+    for (var i = 0; i < 255; i++) { ESP[i] = x; LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11D; }
+    for (i = 255; i < 512; i++) ESP[i] = ESP[i - 255];
+  })();
+  function mul(a, b) { return a && b ? ESP[LOG[a] + LOG[b]] : 0; }
+  function div(a, b) { return a ? ESP[(LOG[a] + 255 - LOG[b]) % 255] : 0; }
+  function pot(a, p) { return p === 0 ? 1 : a ? ESP[(LOG[a] * p) % 255] : 0; }
+  function pop(x) { var n = 0; while (x) { n += x & 1; x >>>= 1; } return n; }
+
+  /* ---------- tabelle: per livello di correzione (L, M, Q, H) e versione (1-40) ---------- */
+  var LIVELLI = {L: 0, M: 1, Q: 2, H: 3}, BIT_LIVELLO = [1, 0, 3, 2];
+  var ECC = [   // codeword di correzione per blocco
+    [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
+    [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    [-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]];
+  var BLOCCHI = [   // blocchi di correzione
+    [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
+    [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
+    [-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
+    [-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81]];
+  function moduliDati(v) {   // moduli per dati e correzione, senza gli schemi fissi
+    var r = (16 * v + 128) * v + 64;
+    if (v >= 2) { var n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; }
+    return r;
+  }
+  function codewordDati(v, l) { return Math.floor(moduliDati(v) / 8) - ECC[l][v] * BLOCCHI[l][v]; }
+  function blocchi(v, l) {   // il blocco i ha lung - ec + (i < corti ? 0 : 1) codeword di dati
+    var nb = BLOCCHI[l][v], raw = Math.floor(moduliDati(v) / 8);
+    return {nb: nb, ec: ECC[l][v], raw: raw, corti: nb - raw % nb, lung: Math.floor(raw / nb)};
+  }
+  function posAllineamento(v) {
+    if (v === 1) return [];
+    var n = Math.floor(v / 7) + 2, lato = v * 4 + 17, passo = v === 32 ? 26 : Math.ceil((v * 4 + 4) / (n * 2 - 2)) * 2, r = [6];
+    for (var p = lato - 7; r.length < n; p -= passo) r.splice(1, 0, p);
+    return r;
+  }
+
+  /* ---------- schemi fissi, formato e versione ---------- */
+  function schema(v) {   // per una versione: quali moduli sono fissi (funz) e il loro colore (scuro)
+    var n = v * 4 + 17, scuro = [], funz = [], i, j, dx, dy;
+    for (i = 0; i < n; i++) { scuro.push(new Uint8Array(n)); funz.push(new Uint8Array(n)); }
+    function metti(x, y, s) { scuro[y][x] = s ? 1 : 0; funz[y][x] = 1; }
+    for (i = 0; i < n; i++) { metti(6, i, i % 2 === 0); metti(i, 6, i % 2 === 0); }
+    [[3, 3], [n - 4, 3], [3, n - 4]].forEach(function (c) {
+      for (dy = -4; dy <= 4; dy++) for (dx = -4; dx <= 4; dx++) {
+        var d = Math.max(Math.abs(dx), Math.abs(dy)), x = c[0] + dx, y = c[1] + dy;
+        if (x >= 0 && x < n && y >= 0 && y < n) metti(x, y, d !== 2 && d !== 4);
+      }
+    });
+    var pa = posAllineamento(v), k = pa.length;
+    for (i = 0; i < k; i++) for (j = 0; j < k; j++) {
+      if (i === 0 && j === 0 || i === 0 && j === k - 1 || i === k - 1 && j === 0) continue;
+      for (dy = -2; dy <= 2; dy++) for (dx = -2; dx <= 2; dx++) metti(pa[i] + dx, pa[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }
+    postiFormato(n).forEach(function (copia) { copia.forEach(function (p) { metti(p[0], p[1], 0); }); });
+    metti(8, n - 8, 1);   // sempre scuro
+    if (v >= 7) postiVersione(n).forEach(function (copia) { copia.forEach(function (p) { metti(p[0], p[1], 0); }); });
+    return {n: n, scuro: scuro, funz: funz};
+  }
+  function postiFormato(n) {   // per ogni bit (dal meno significativo): [x, y] nella prima e nella seconda copia
+    var a = [], b = [];
+    for (var i = 0; i < 15; i++) {
+      a.push(i <= 5 ? [8, i] : i === 6 ? [8, 7] : i === 7 ? [8, 8] : i === 8 ? [7, 8] : [14 - i, 8]);
+      b.push(i < 8 ? [n - 1 - i, 8] : [8, n - 15 + i]);
+    }
+    return [a, b];
+  }
+  function postiVersione(n) {
+    var a = [], b = [];
+    for (var i = 0; i < 18; i++) { var p = n - 11 + i % 3, q = Math.floor(i / 3); a.push([p, q]); b.push([q, p]); }
+    return [a, b];
+  }
+  function bitsFormato(l, mk) {
+    var d = BIT_LIVELLO[l] << 3 | mk, r = d;
+    for (var i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+    return (d << 10 | r) ^ 0x5412;
+  }
+  function bitsVersione(v) {
+    var r = v;
+    for (var i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25);
+    return v << 12 | r;
+  }
+  function scrivi(m, posti, bits) { posti.forEach(function (copia) { copia.forEach(function (p, i) { m[p[1]][p[0]] = bits >>> i & 1; }); }); }
+  function ordine(n, funz) {   // le posizioni dei dati, a zig-zag a due colonne dal basso a destra: [x0, y0, x1, y1, …]
+    var r = [];
+    for (var destra = n - 1; destra >= 1; destra -= 2) {
+      if (destra === 6) destra = 5;
+      for (var vert = 0; vert < n; vert++) for (var j = 0; j < 2; j++) {
+        var x = destra - j, y = ((destra + 1) & 2) === 0 ? n - 1 - vert : vert;
+        if (!funz[y][x]) r.push(x, y);
+      }
+    }
+    return r;
+  }
+  var MASCHERE = [
+    function (x, y) { return (x + y) % 2 === 0; }, function (x, y) { return y % 2 === 0; },
+    function (x) { return x % 3 === 0; }, function (x, y) { return (x + y) % 3 === 0; },
+    function (x, y) { return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0; }, function (x, y) { return x * y % 2 + x * y % 3 === 0; },
+    function (x, y) { return (x * y % 2 + x * y % 3) % 2 === 0; }, function (x, y) { return ((x + y) % 2 + x * y % 3) % 2 === 0; }];
+
+  /* ---------- Reed-Solomon ---------- */
+  function divisore(g) {
+    var r = [], radice = 1, i, j;
+    for (i = 0; i < g - 1; i++) r.push(0);
+    r.push(1);
+    for (i = 0; i < g; i++) {
+      for (j = 0; j < r.length; j++) { r[j] = mul(r[j], radice); if (j + 1 < r.length) r[j] ^= r[j + 1]; }
+      radice = mul(radice, 2);
+    }
+    return r;
+  }
+  function resto(dati, d) {
+    var r = d.map(function () { return 0; });
+    dati.forEach(function (b) {
+      var f = b ^ r.shift();
+      r.push(0);
+      d.forEach(function (c, i) { r[i] ^= mul(c, f); });
+    });
+    return r;
+  }
+  // corregge sul posto i codeword di un blocco (dati e correzione); false se gli errori sono troppi
+  function correggi(c, ec) {
+    var N = c.length, S = [], i, j, k, s, nulle = true;
+    for (j = 0; j < ec; j++) { s = 0; for (i = 0; i < N; i++) s = mul(s, ESP[j]) ^ c[i]; S.push(s); if (s) nulle = false; }
+    if (nulle) return true;
+    var C = [1], B = [1], L = 0, m = 1, b = 1;   // Berlekamp-Massey: il polinomio che localizza gli errori
+    for (var n = 0; n < ec; n++) {
+      var d = S[n];
+      for (i = 1; i <= L; i++) d ^= mul(C[i] || 0, S[n - i]);
+      if (d === 0) { m++; continue; }
+      var f = div(d, b), T = C.slice();
+      while (C.length < B.length + m) C.push(0);
+      for (i = 0; i < B.length; i++) C[i + m] ^= mul(f, B[i]);
+      if (2 * L <= n) { L = n + 1 - L; B = T; b = d; m = 1; } else m++;
+    }
+    if (2 * L > ec) return false;
+    var pos = [];   // Chien: le posizioni sbagliate
+    for (i = 0; i < N; i++) {
+      var xi = ESP[(255 - (N - 1 - i) % 255) % 255], v = 0;
+      for (k = C.length - 1; k >= 0; k--) v = mul(v, xi) ^ C[k];
+      if (v === 0) pos.push(i);
+    }
+    if (pos.length !== L) return false;
+    var Om = [];   // Forney: quanto vale ogni errore
+    for (i = 0; i < ec; i++) { v = 0; for (k = 0; k <= i && k < C.length; k++) v ^= mul(C[k], S[i - k]); Om.push(v); }
+    for (j = 0; j < pos.length; j++) {
+      var e = (N - 1 - pos[j]) % 255, X = ESP[e], Xi = ESP[(255 - e) % 255], om = 0, dl = 0;
+      for (k = Om.length - 1; k >= 0; k--) om = mul(om, Xi) ^ Om[k];
+      for (k = 1; k < C.length; k += 2) dl ^= mul(C[k], pot(Xi, k - 1));
+      if (!dl) return false;
+      c[pos[j]] ^= mul(X, div(om, dl));
+    }
+    for (j = 0; j < ec; j++) { s = 0; for (i = 0; i < N; i++) s = mul(s, ESP[j]) ^ c[i]; if (s) return false; }
+    return true;
+  }
+
+  /* ---------- creare ---------- */
+  function utf8(s) { return Array.prototype.slice.call(new TextEncoder().encode(String(s))); }
+  function penalita(m, n) {   // le quattro regole della norma, per scegliere la maschera
+    var p = 0, scuri = 0, x, y, k;
+    var P1 = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0], P2 = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1];
+    function at(xx, yy) { return xx < 0 || yy < 0 || xx >= n || yy >= n ? 0 : m[yy][xx]; }
+    for (var dir = 0; dir < 2; dir++) for (var a = 0; a < n; a++) {
+      var corsa = 0, prima = -1;
+      for (var c = 0; c < n; c++) {
+        var col = dir ? m[c][a] : m[a][c];
+        if (col === prima) corsa++; else { if (corsa >= 5) p += corsa - 2; corsa = 1; prima = col; }
+        var ok1 = true, ok2 = true;
+        for (k = 0; k < 11 && (ok1 || ok2); k++) {
+          var val = dir ? at(a, c + k) : at(c + k, a);
+          if (val !== P1[k]) ok1 = false;
+          if (val !== P2[k]) ok2 = false;
+        }
+        if (ok1) p += 40;
+        if (ok2) p += 40;
+      }
+      if (corsa >= 5) p += corsa - 2;
+    }
+    for (y = 0; y < n - 1; y++) for (x = 0; x < n - 1; x++) { var q = m[y][x]; if (q === m[y][x + 1] && q === m[y + 1][x] && q === m[y + 1][x + 1]) p += 3; }
+    for (y = 0; y < n; y++) for (x = 0; x < n; x++) scuri += m[y][x];
+    var tot = n * n;
+    return p + (Math.ceil(Math.abs(scuri * 20 - tot * 10) / tot) - 1) * 10;
+  }
+  // il QR di un testo: {n, v, m} con m[y][x] = 1 per i moduli scuri (per le prove: versione e maschera imposte)
+  function crea(testo, livello, opz) {
+    opz = opz || {};
+    var l = LIVELLI[livello || 'M'], byte = utf8(testo), v, i, j;
+    for (v = opz.versione || 1; v <= 40; v++) if (4 + (v < 10 ? 8 : 16) + byte.length * 8 <= codewordDati(v, l) * 8) break;
+    if (v > 40) throw new Error('Testo troppo lungo per un QR.');
+    var bits = [];
+    function metti(val, n) { for (var k = n - 1; k >= 0; k--) bits.push(val >>> k & 1); }
+    metti(4, 4); metti(byte.length, v < 10 ? 8 : 16);
+    byte.forEach(function (b) { metti(b, 8); });
+    var cap = codewordDati(v, l) * 8;
+    metti(0, Math.min(4, cap - bits.length));
+    metti(0, (8 - bits.length % 8) % 8);
+    var dati = [];
+    for (i = 0; i < bits.length; i += 8) { var b = 0; for (j = 0; j < 8; j++) b = b << 1 | bits[i + j]; dati.push(b); }
+    for (var pad = 0xEC; dati.length < cap / 8; pad ^= 0xEC ^ 0x11) dati.push(pad);
+    // correzione e intreccio dei blocchi
+    var bl = blocchi(v, l), div = divisore(bl.ec), parti = [], tutto = [];
+    for (i = 0, j = 0; i < bl.nb; i++) {
+      var d = dati.slice(j, j + bl.lung - bl.ec + (i < bl.corti ? 0 : 1));
+      j += d.length;
+      var e = resto(d, div);
+      if (i < bl.corti) d.push(0);
+      parti.push(d.concat(e));
+    }
+    for (i = 0; i < parti[0].length; i++) parti.forEach(function (p, k) { if (i !== bl.lung - bl.ec || k >= bl.corti) tutto.push(p[i]); });
+    var s = schema(v), n = s.n, ord = ordine(n, s.funz), base = s.scuro.map(function (r) { return r.slice(); });
+    for (i = 0, j = 0; j < ord.length; j += 2, i++) base[ord[j + 1]][ord[j]] = i < tutto.length * 8 ? tutto[i >>> 3] >>> (7 - (i & 7)) & 1 : 0;
+    var meglio = null;
+    for (var mk = 0; mk < 8; mk++) {
+      if (opz.maschera != null && mk !== opz.maschera) continue;
+      var m = base.map(function (r) { return r.slice(); }), f = MASCHERE[mk];
+      for (j = 0; j < ord.length; j += 2) if (f(ord[j], ord[j + 1])) m[ord[j + 1]][ord[j]] ^= 1;
+      scrivi(m, postiFormato(n), bitsFormato(l, mk));
+      if (v >= 7) scrivi(m, postiVersione(n), bitsVersione(v));
+      var pe = penalita(m, n);
+      if (!meglio || pe < meglio.p) meglio = {p: pe, m: m, mk: mk};
+    }
+    return {n: n, v: v, m: meglio.m, maschera: meglio.mk};
+  }
+  // come SVG, con il margine bianco di quattro moduli che serve per leggerlo
+  function svg(testo, opz) {
+    opz = opz || {};
+    var q = crea(testo, opz.livello), b = 4, N = q.n + 2 * b, d = '';
+    for (var y = 0; y < q.n; y++) for (var x = 0; x < q.n;) {
+      if (!q.m[y][x]) { x++; continue; }
+      var k = x;
+      while (k < q.n && q.m[y][k]) k++;
+      d += 'M' + (x + b) + ' ' + (y + b) + 'h' + (k - x) + 'v1h' + (x - k) + 'z';
+      x = k;
+    }
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + N + ' ' + N + '" shape-rendering="crispEdges" focusable="false"' +
+      (opz.titolo ? ' role="img" aria-label="' + String(opz.titolo).replace(/[&<>"]/g, '') + '"' : ' aria-hidden="true"') +
+      '><rect width="' + N + '" height="' + N + '" fill="#fff"/><path fill="#000" d="' + d + '"/></svg>';
+  }
+
+  /* ---------- leggere ---------- */
+  function grigio(px, w, h) {   // RGBA (ImageData) o già in grigi
+    if (px.length === w * h) return px;
+    var g = new Uint8Array(w * h);
+    for (var i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (px[j] * 77 + px[j + 1] * 150 + px[j + 2] * 29) >> 8;
+    return g;
+  }
+  // bianco e nero con una soglia locale (Bradley): scuro un punto più scuro della media dei vicini
+  function binarizza(g, w, h) {
+    var W = w + 1, I = new Float64Array(W * (h + 1)), x, y;
+    for (y = 0; y < h; y++) { var s = 0; for (x = 0; x < w; x++) { s += g[y * w + x]; I[(y + 1) * W + x + 1] = I[y * W + x + 1] + s; } }
+    var r = Math.max(6, Math.round(Math.min(w, h) / 14)), out = new Uint8Array(w * h);
+    for (y = 0; y < h; y++) {
+      var y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+      for (x = 0; x < w; x++) {
+        var x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+        var somma = I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0];
+        out[y * w + x] = g[y * w + x] * (x1 - x0) * (y1 - y0) * 100 < somma * 88 ? 1 : 0;
+      }
+    }
+    return out;
+  }
+  // i tre mirini: righe con scuro, chiaro, scuro, chiaro, scuro in proporzione 1:1:3:1:1, confermate in verticale
+  function cercaMirini(bn, w, h) {
+    var centri = [];
+    function nero(x, y) { return bn[y * w + x] === 1; }
+    function croce(s) {
+      var t = s[0] + s[1] + s[2] + s[3] + s[4];
+      if (t < 7) return false;
+      var m = t / 7, v = m / 2;
+      return Math.abs(m - s[0]) < v && Math.abs(m - s[1]) < v && Math.abs(3 * m - s[2]) < 3 * v && Math.abs(m - s[3]) < v && Math.abs(m - s[4]) < v;
+    }
+    function daFine(s, fine) { return fine - s[4] - s[3] - s[2] / 2; }
+    function conferma(lungo, fisso, cent, max, tot, vert) {   // conta le corse lungo una colonna (vert) o una riga
+      var s = [0, 0, 0, 0, 0], lim = vert ? h : w, i = cent;
+      function n(k) { return vert ? nero(fisso, k) : nero(k, fisso); }
+      while (i >= 0 && n(i)) { s[2]++; i--; }
+      if (i < 0) return NaN;
+      while (i >= 0 && !n(i) && s[1] <= max) { s[1]++; i--; }
+      if (i < 0 || s[1] > max) return NaN;
+      while (i >= 0 && n(i) && s[0] <= max) { s[0]++; i--; }
+      if (s[0] > max) return NaN;
+      i = cent + 1;
+      while (i < lim && n(i)) { s[2]++; i++; }
+      if (i === lim) return NaN;
+      while (i < lim && !n(i) && s[3] < max) { s[3]++; i++; }
+      if (i === lim || s[3] >= max) return NaN;
+      while (i < lim && n(i) && s[4] < max) { s[4]++; i++; }
+      if (s[4] >= max) return NaN;
+      var t = s[0] + s[1] + s[2] + s[3] + s[4];
+      if (5 * Math.abs(t - tot) >= 2 * tot) return NaN;
+      return croce(s) ? daFine(s, i) : NaN;
+    }
+    function possibile(s, y, x) {
+      var tot = s[0] + s[1] + s[2] + s[3] + s[4], cx = daFine(s, x);
+      var cy = conferma(0, Math.floor(cx), y, s[2], tot, true);
+      if (isNaN(cy)) return false;
+      cx = conferma(0, Math.floor(cy), Math.floor(cx), s[2], tot, false);
+      if (isNaN(cx)) return false;
+      var mod = tot / 7;
+      for (var i = 0; i < centri.length; i++) {
+        var c = centri[i];
+        if (Math.abs(cy - c.y) <= mod && Math.abs(cx - c.x) <= mod && (Math.abs(mod - c.mod) <= 1 || Math.abs(mod - c.mod) <= c.mod)) {
+          var k = c.n + 1;
+          c.x = (c.n * c.x + cx) / k; c.y = (c.n * c.y + cy) / k; c.mod = (c.n * c.mod + mod) / k; c.n = k;
+          return true;
+        }
+      }
+      centri.push({x: cx, y: cy, mod: mod, n: 1});
+      return true;
+    }
+    var passo = Math.max(1, Math.floor(h / 360));
+    for (var y = passo - 1; y < h; y += passo) {
+      var s = [0, 0, 0, 0, 0], st = 0;
+      for (var x = 0; x < w; x++) {
+        if (nero(x, y)) { if (st & 1) st++; s[st]++; }
+        else if (!(st & 1)) {
+          if (st === 4) {
+            if (croce(s) && possibile(s, y, x)) { s = [0, 0, 0, 0, 0]; st = 0; }
+            else { s = [s[2], s[3], s[4], 1, 0]; st = 3; }
+          } else s[++st]++;
+        } else s[st]++;
+      }
+      if (croce(s)) possibile(s, y, w);
+    }
+    return centri;
+  }
+  function d2(a, b) { var x = a.x - b.x, y = a.y - b.y; return x * x + y * y; }
+  // le terne più probabili: tre mirini simili ai vertici di un triangolo rettangolo isoscele
+  function terne(c) {
+    var buoni = c.filter(function (p) { return p.n >= 2; }), L = (buoni.length >= 3 ? buoni : c).slice().sort(function (a, b) { return b.n - a.n; }).slice(0, 12), r = [];
+    for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) for (var k = j + 1; k < L.length; k++) {
+      var t = [L[i], L[j], L[k]], mods = t.map(function (p) { return p.mod; }), mx = Math.max.apply(null, mods), mn = Math.min.apply(null, mods);
+      if (mx > mn * 1.5) continue;
+      var d = [d2(t[0], t[1]), d2(t[1], t[2]), d2(t[0], t[2])].sort(function (a, b) { return a - b; });
+      if (Math.sqrt(d[0]) < 10 * mn) continue;   // fra due mirini ci sono almeno 14 moduli
+      r.push({s: Math.abs(d[0] - d[1]) / d[1] + Math.abs(d[2] - d[0] - d[1]) / d[2] + (mx - mn) / mn / 2, t: t});
+    }
+    return r.sort(function (a, b) { return a.s - b.s; }).slice(0, 6).map(function (x) { return x.t; });
+  }
+  function ordina(t) {   // in alto a sinistra quello opposto al lato più lungo; poi in senso orario
+    var ab = d2(t[0], t[1]), bc = d2(t[1], t[2]), ac = d2(t[0], t[2]), tl, p, q;
+    if (bc >= ab && bc >= ac) { tl = t[0]; p = t[1]; q = t[2]; }
+    else if (ac >= ab && ac >= bc) { tl = t[1]; p = t[0]; q = t[2]; }
+    else { tl = t[2]; p = t[0]; q = t[1]; }
+    if ((p.x - tl.x) * (q.y - tl.y) - (p.y - tl.y) * (q.x - tl.x) < 0) { var z = p; p = q; q = z; }
+    return {tl: tl, tr: p, bl: q};
+  }
+  // il segno di allineamento in basso a destra (5 x 5 moduli: scuro, chiaro, scuro al centro), cercato nella griglia dei
+  // moduli che danno i tre mirini: spostando la griglia di qualche modulo, dove il disegno combacia meglio
+  function cercaAllineamento(bn, w, h, H0, n) {
+    var c = n - 6.5, meglio = null;
+    for (var dv = -4; dv <= 4; dv += 0.25) for (var du = -4; du <= 4; du += 0.25) {
+      var s = 0;
+      for (var y = -2; y <= 2; y++) for (var x = -2; x <= 2; x++) {
+        var p = H0(c + du + x, c + dv + y), px = Math.round(p[0]), py = Math.round(p[1]);
+        if ((px >= 0 && py >= 0 && px < w && py < h ? bn[py * w + px] : 0) === (Math.max(Math.abs(x), Math.abs(y)) !== 1 ? 1 : 0)) s++;
+      }
+      var d = du * du + dv * dv;
+      if (!meglio || s > meglio.s || s === meglio.s && d < meglio.d) meglio = {s: s, d: d, du: du, dv: dv};
+    }
+    if (meglio.s < 22) return null;
+    var q = H0(c + meglio.du, c + meglio.dv);
+    return {x: q[0], y: q[1]};
+  }
+  function omografia(src, dst) {   // da quattro coppie di punti: la prospettiva che porta i moduli sull'immagine
+    var A = [], B = [], i, c, r, k;
+    for (i = 0; i < 4; i++) {
+      var x = src[i][0], y = src[i][1], u = dst[i][0], v = dst[i][1];
+      A.push([x, y, 1, 0, 0, 0, -x * u, -y * u]); B.push(u);
+      A.push([0, 0, 0, x, y, 1, -x * v, -y * v]); B.push(v);
+    }
+    for (c = 0; c < 8; c++) {
+      var p = c;
+      for (r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      var t = A[c]; A[c] = A[p]; A[p] = t; t = B[c]; B[c] = B[p]; B[p] = t;
+      if (Math.abs(A[c][c]) < 1e-12) return null;
+      for (r = 0; r < 8; r++) if (r !== c) { var f = A[r][c] / A[c][c]; for (k = c; k < 8; k++) A[r][k] -= f * A[c][k]; B[r] -= f * B[c]; }
+    }
+    var H = B.map(function (b, j) { return b / A[j][j]; });
+    return function (x, y) { var d = H[6] * x + H[7] * y + 1; return [(H[0] * x + H[1] * y + H[2]) / d, (H[3] * x + H[4] * y + H[5]) / d]; };
+  }
+  function testo(dati, v) {   // i segmenti: byte, alfanumerico, numerico (ECI saltato: si legge in UTF-8)
+    var p = 0, tot = dati.length * 8, out = [], ALFA = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:', fuori = false;
+    function bit(n) { var r = 0; for (var i = 0; i < n; i++) { if (p >= tot) { fuori = true; return 0; } r = r << 1 | (dati[p >>> 3] >>> (7 - (p & 7)) & 1); p++; } return r; }
+    function cifre(x, n) { var s = String(x); while (s.length < n) s = '0' + s; for (var i = 0; i < n; i++) out.push(s.charCodeAt(i)); }
+    while (p + 4 <= tot) {
+      var modo = bit(4), n, i, x;
+      if (modo === 0) break;
+      if (modo === 4) { n = bit(v < 10 ? 8 : 16); for (i = 0; i < n && !fuori; i++) out.push(bit(8)); }
+      else if (modo === 2) {
+        n = bit(v < 10 ? 9 : v < 27 ? 11 : 13);
+        for (; n >= 2 && !fuori; n -= 2) { x = bit(11); if (x >= 2025) return null; out.push(ALFA.charCodeAt(Math.floor(x / 45)), ALFA.charCodeAt(x % 45)); }
+        if (n === 1) { x = bit(6); if (x >= 45) return null; out.push(ALFA.charCodeAt(x)); }
+      } else if (modo === 1) {
+        n = bit(v < 10 ? 10 : v < 27 ? 12 : 14);
+        for (; n >= 3 && !fuori; n -= 3) { x = bit(10); if (x > 999) return null; cifre(x, 3); }
+        if (n === 2) { x = bit(7); if (x > 99) return null; cifre(x, 2); } else if (n === 1) { x = bit(4); if (x > 9) return null; cifre(x, 1); }
+      } else if (modo === 7) { x = bit(8); if ((x & 0xC0) === 0x80) bit(8); else if ((x & 0xE0) === 0xC0) bit(16); }
+      else return null;
+      if (fuori) return null;
+    }
+    return new TextDecoder('utf-8').decode(new Uint8Array(out));
+  }
+  // dalla matrice dei moduli (m[y][x], 1 = scuro) al testo, correggendo gli errori; null se non è un QR leggibile
+  function decodifica(m, n) {
+    var fmt = {dist: 99}, i, j, b;
+    postiFormato(n).forEach(function (copia) {
+      var x = 0;
+      copia.forEach(function (p, k) { if (m[p[1]][p[0]]) x |= 1 << k; });
+      for (var l = 0; l < 4; l++) for (var mk = 0; mk < 8; mk++) { var d = pop(x ^ bitsFormato(l, mk)); if (d < fmt.dist) fmt = {dist: d, l: l, mk: mk}; }
+    });
+    if (fmt.dist > 3) return null;
+    var v = (n - 17) / 4;
+    if (v >= 7) {
+      var ver = {dist: 99};
+      postiVersione(n).forEach(function (copia) {
+        var x = 0;
+        copia.forEach(function (p, k) { if (m[p[1]][p[0]]) x |= 1 << k; });
+        for (var k = 7; k <= 40; k++) { var d = pop(x ^ bitsVersione(k)); if (d < ver.dist) ver = {dist: d, v: k}; }
+      });
+      if (ver.dist <= 3 && ver.v !== v) return null;   // la dimensione stimata è sbagliata
+    }
+    var s = schema(v), ord = ordine(n, s.funz), f = MASCHERE[fmt.mk], bl = blocchi(v, fmt.l), cw = new Array(bl.raw);
+    for (i = 0; i < bl.raw; i++) cw[i] = 0;
+    for (i = 0, j = 0; i < bl.raw * 8; i++, j += 2) {
+      var x = ord[j], y = ord[j + 1];
+      cw[i >>> 3] |= (m[y][x] ^ (f(x, y) ? 1 : 0)) << (7 - (i & 7));
+    }
+    var pieni = [], k = 0;
+    for (j = 0; j < bl.nb; j++) pieni.push(new Array(bl.lung + 1));
+    for (i = 0; i <= bl.lung; i++) for (j = 0; j < bl.nb; j++) { if (i === bl.lung - bl.ec && j < bl.corti) continue; pieni[j][i] = cw[k++]; }
+    var dati = [];
+    for (j = 0; j < bl.nb; j++) {
+      b = pieni[j];
+      if (j < bl.corti) b = b.slice(0, bl.lung - bl.ec).concat(b.slice(bl.lung - bl.ec + 1));
+      if (!correggi(b, bl.ec)) return null;
+      for (i = 0; i < b.length - bl.ec; i++) dati.push(b[i]);
+    }
+    return testo(dati, v);
+  }
+  // un modulo misurato lungo la retta da p verso q: dal centro del mirino al suo bordo esterno, nei due versi, sono
+  // 7 moduli. Con il QR ruotato è più giusto della misura in orizzontale, che si allunga.
+  function moduloVerso(bn, w, h, p, q) {
+    var dx = q.x - p.x, dy = q.y - p.y, L = Math.sqrt(dx * dx + dy * dy);
+    dx /= L; dy /= L;
+    function bordo(sx, sy) {   // scuro (il centro), chiaro, scuro, e il primo chiaro dopo
+      for (var t = 0, st = 0; t < 8 * p.mod; t += 0.5) {
+        var x = Math.round(p.x + sx * t), y = Math.round(p.y + sy * t);
+        if (x < 0 || y < 0 || x >= w || y >= h) return NaN;
+        var nero = bn[y * w + x] === 1;
+        if (st === 0 && !nero) st = 1; else if (st === 1 && nero) st = 2; else if (st === 2 && !nero) return t;
+      }
+      return NaN;
+    }
+    var a = bordo(dx, dy), b = bordo(-dx, -dy);
+    return a + b > 0 ? (a + b) / 7 : NaN;
+  }
+  function media(l, riserva) { l = l.filter(function (x) { return x > 0; }); return l.length ? l.reduce(function (a, b) { return a + b; }) / l.length : riserva; }
+  var PUNTI = [[0, 0], [-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]];
+  function prova(bn, w, h, o) {   // con tre mirini in ordine: le dimensioni vicine alla stima, finché una si legge
+    var m0 = (o.tl.mod + o.tr.mod + o.bl.mod) / 3;
+    var mTR = media([moduloVerso(bn, w, h, o.tl, o.tr), moduloVerso(bn, w, h, o.tr, o.tl)], m0), mBL = media([moduloVerso(bn, w, h, o.tl, o.bl), moduloVerso(bn, w, h, o.bl, o.tl)], m0);
+    var mod = (mTR + mBL) / 2, stima = (Math.sqrt(d2(o.tl, o.tr)) / mTR + Math.sqrt(d2(o.tl, o.bl)) / mBL) / 2 + 7, dims = [];
+    for (var n = 21; n <= 177; n += 4) dims.push(n);
+    dims.sort(function (a, b) { return Math.abs(a - stima) - Math.abs(b - stima); });
+    for (var t = 0; t < 3; t++) {
+      n = dims[t];
+      if (Math.abs(n - stima) > 8) break;
+      var brx = o.tr.x - o.tl.x + o.bl.x, bry = o.tr.y - o.tl.y + o.bl.y, al = null;
+      if (n >= 25) {
+        var H0 = omografia([[3.5, 3.5], [n - 3.5, 3.5], [3.5, n - 3.5], [n - 3.5, n - 3.5]], [[o.tl.x, o.tl.y], [o.tr.x, o.tr.y], [o.bl.x, o.bl.y], [brx, bry]]);
+        if (H0) al = cercaAllineamento(bn, w, h, H0, n);
+      }
+      var tentativi = al ? [[[n - 6.5, n - 6.5], [al.x, al.y]], [[n - 3.5, n - 3.5], [brx, bry]]] : [[[n - 3.5, n - 3.5], [brx, bry]]];
+      for (var a = 0; a < tentativi.length; a++) {
+        var H = omografia([[3.5, 3.5], [n - 3.5, 3.5], [3.5, n - 3.5], tentativi[a][0]], [[o.tl.x, o.tl.y], [o.tr.x, o.tr.y], [o.bl.x, o.bl.y], tentativi[a][1]]);
+        if (!H) continue;
+        var m = [];
+        for (var y = 0; y < n; y++) {
+          var riga = new Uint8Array(n);
+          for (var x = 0; x < n; x++) {   // cinque punti nel modulo: vince la maggioranza
+            var voti = 0;
+            for (var q = 0; q < 5; q++) {
+              var p = H(x + 0.5 + PUNTI[q][0], y + 0.5 + PUNTI[q][1]), px = Math.round(p[0]), py = Math.round(p[1]);
+              if (px >= 0 && py >= 0 && px < w && py < h && bn[py * w + px]) voti++;
+            }
+            riga[x] = voti >= 3 ? 1 : 0;
+          }
+          m.push(riga);
+        }
+        var r = decodifica(m, n);
+        if (r != null) return r;
+      }
+    }
+    return null;
+  }
+  // il testo di un QR in un'immagine (RGBA come ImageData, o in grigi), o null
+  function leggi(px, w, h) {
+    var bn = binarizza(grigio(px, w, h), w, h), c = cercaMirini(bn, w, h);
+    if (c.length < 3) return null;
+    var T = terne(c);
+    for (var i = 0; i < T.length; i++) { var r = prova(bn, w, h, ordina(T[i])); if (r != null) return r; }
+    return null;
+  }
+
+  return {crea: crea, svg: svg, leggi: leggi, decodifica: decodifica, correggi: correggi, _: {schema: schema, ordine: ordine, moduliDati: moduliDati, blocchi: blocchi, divisore: divisore, resto: resto, codewordDati: codewordDati, grigio: grigio, binarizza: binarizza, cercaMirini: cercaMirini, terne: terne, ordina: ordina, prova: prova, cercaAllineamento: cercaAllineamento, omografia: omografia, PUNTI: PUNTI, moduloVerso: moduloVerso, media: media}};
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = QR;
+</script>
 <script>
 "use strict";
 /* Attenzione: prima di servire la pagina Google toglie i commenti dagli script, con un lettore che non conosce i template
@@ -343,6 +935,8 @@ const IMPEGNI = {low: 'Basso', medium: 'Medio', high: 'Alto'};
 const mensile = b => b.piano && b.canone ? b.canone / PIANI[b.piano][1] : 0;
 const I = {
   plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  aggiorna: '<svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
+  qr: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 19.5V20M20 14v.5"/></svg>',
   check: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   chev: '<svg class="i chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   x: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -405,6 +999,26 @@ function nomeDispositivo() {
   if (/Windows/.test(u)) return 'Computer';
   return 'Dispositivo';
 }
+// iPhone e iPad (anche quando l'iPad si presenta come Mac); l'app della schermata Home ha i dati separati da Safari
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const TOCCO = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);   // telefono o tablet: niente tastiera aperta da sola
+const FOTOCAMERA = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+// il link del collegamento, nel QR: l'app con codice e ponte dopo il #, così non passano dal sito dell'app.
+// Il ponte di Google si scrive corto (solo l'ID del deployment): il QR resta piccolo e si legge meglio.
+function linkAbbina(codice, ponte) {
+  const m = /^https:\/{2}script\.google\.com\/(?:a\/macros\/([a-z0-9.-]+)|macros)\/s\/([\w-]{20,})\/exec$/i.exec(ponte);
+  const base = APP ? location.origin + location.pathname : String(ST.app || '').split('#')[0];
+  return base + '#abbina=' + codice + (m ? '.' + m[2] + (m[1] ? '.' + m[1] : '') : '&ponte=' + encodeURIComponent(ponte));
+}
+// dal testo di un QR (o dall'indirizzo con cui si apre l'app): {codice, url} del ponte, o null se non è un collegamento
+function letturaAbbina(testo) {
+  const h = String(testo || '').split('#')[1] || '', q = new URLSearchParams(h), a = q.get('abbina') || '';
+  const m = /^(\d{6})(?:\.([\w-]{20,})(?:\.([a-z0-9.-]+))?)?$/i.exec(a);
+  if (!m) return null;
+  const url = m[2] ? 'https://script.google.com/' + (m[3] ? 'a/macros/' + m[3] : 'macros') + '/s/' + m[2] + '/exec' : pulisciPonte(q.get('ponte') || '');
+  return url && url !== 'dev' ? {codice: m[1], url} : null;
+}
 const messaggioErrore = e => String((e && e.message) || e || 'Errore').replace(/^(Error|Exception|ScriptError):\s*/i, '');
 function toast(t, ko) {
   const box = $('#toast'), el = document.createElement('div');
@@ -430,29 +1044,109 @@ async function fai(btn, azione, dati, errEl) {
     if (btn && btn.isConnected) { btn.disabled = false; btn.classList.remove('busy'); }
   }
 }
-// l'app non ancora collegata (o scollegata dal pannello): indirizzo del ponte e codice di 6 cifre
+// l'app non ancora collegata (o scollegata dal pannello): il QR della console, o il codice di 6 cifre a mano
 function schermataCodice(msg) {
-  UI.sheet = null; renderSheet(); $('#tabs').hidden = true; ST = null;
+  fermaScanner();
+  UI.sheet = null; renderSheet(); $('#tabs').hidden = true; ST = null; document.body.classList.remove('con-nav');
   const pr = leggiColl(), url = (pr && pr.url) || '';
   $('#app').innerHTML = `${hero('Primo avvio', 'Collega questo dispositivo', 'Una volta sola: poi l’app resta collegata al tuo ponte.')}
     ${msg ? `<div class="alert amb">${I.alert}<div><p>${esc(msg)}</p></div></div>` : ''}
     <section class="card" id="abbina">
-      <ol class="passi">
-        <li>Apri la console del ponte su Google con l’account del ponte: sul computer, o in Safari.</li>
+      <label class="fld"><span>Nome di questo dispositivo</span><input type="text" id="ab-nome" maxlength="40" value="${esc(nomeDispositivo())}" autocomplete="off"></label>
+      ${FOTOCAMERA ? `<button type="button" class="btn pri w grande" data-act="scansiona">${I.qr}Inquadra il QR</button>
+      <p class="hint">Il QR compare nella console, sul computer o su un dispositivo già collegato: Impostazioni → «App sul telefono» → <b>Collega un dispositivo</b>.</p>
+      <p class="err" id="sc-err" role="alert" hidden></p>
+      <p class="oppure"><span>oppure con il codice</span></p>` : `<ol class="passi">
+        <li>Apri la console del ponte: su Google con l’account del ponte, o su un dispositivo già collegato.</li>
         <li>In Impostazioni, sotto «App sul telefono», premi <b>Collega un dispositivo</b>: compare un codice di 6 cifre.</li>
         <li>Scrivilo qui sotto${url ? '' : ', con l’indirizzo del ponte (dalla stessa finestra lo copi con un tocco)'}.</li>
-      </ol>
+      </ol>`}
       <label class="fld"${url ? ' hidden' : ''} id="ab-url-f"><span>Indirizzo del ponte</span><input type="url" id="ab-url" value="${esc(url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       ${url ? `<p class="hint">Ponte: <span class="url">${esc(url)}</span> <button type="button" class="lnk" data-act="ab-cambia">Cambia</button></p>` : ''}
-      <div class="g2"><label class="fld"><span>Codice</span><input type="text" id="ab-codice" class="codice-in" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="000 000"></label>
-        <label class="fld"><span>Nome di questo dispositivo</span><input type="text" id="ab-nome" maxlength="40" value="${esc(nomeDispositivo())}" autocomplete="off"></label></div>
+      <label class="fld"><span>Codice</span><input type="text" id="ab-codice" class="codice-in" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="000 000"></label>
       <p class="err" id="ab-err" role="alert" hidden></p>
-      <button type="button" class="btn pri w" data-act="abbina-qui">Collega</button>
+      <button type="button" class="btn w${FOTOCAMERA ? '' : ' pri'}" data-act="abbina-qui">Collega con il codice</button>
     </section>`;
-  const f = $(url ? '#ab-codice' : '#ab-url'); if (f) f.focus({preventScroll: true});
+  if (!TOCCO) { const f = $(url ? '#ab-codice' : '#ab-url'); if (f) f.focus({preventScroll: true}); }   // sul telefono la tastiera coprirebbe il QR
+}
+// aperta da un QR inquadrato con la Fotocamera di iPhone o iPad: si è in Safari, non nell'app della schermata Home.
+// Il codice vale una volta sola: prima di usarlo si chiede dove serve la console.
+function schermataSafari(a) {
+  UI.link = a; $('#tabs').hidden = true; document.body.classList.remove('con-nav');
+  $('#app').innerHTML = `${hero('Collegamento', 'Dove vuoi la console?', 'Il QR collega una volta sola.')}
+    <section class="card" id="dove">
+      <h3>Come app, con l’icona sulla schermata Home</h3>
+      <ol class="passi"><li>Qui in Safari: Condividi → <b>Aggiungi alla schermata Home</b>.</li><li>Apri l’app dall’icona e premi <b>Inquadra il QR</b>: inquadra lo stesso QR, che vale ancora qualche minuto.</li></ol>
+      <h3 style="margin-top:18px">Qui in Safari</h3>
+      <p class="hint" style="margin-top:0">La console resta in Safari; l’app della schermata Home ha i suoi dati e andrebbe collegata a parte.</p>
+      <p class="err" id="ab-err" role="alert" hidden></p>
+      <button type="button" class="btn w" data-act="collega-safari">Usa la console in Safari</button>
+    </section>`;
+}
+// collegarsi al ponte: dal QR, dal link o dal codice scritto a mano
+async function abbinaCon(a, nome, el) {
+  const err = $('#ab-err'), errore = m => { if (err && err.isConnected) { err.textContent = m; err.hidden = false; } else schermataCodice(m); };
+  if (err) err.hidden = true;
+  if (el) { el.disabled = true; el.classList.add('busy'); }
+  try {
+    const j = await alPonte(a.url, {cosa: 'abbina', codice: a.codice, nome: (nome || nomeDispositivo()).slice(0, 40)});
+    if (!j || !('versione' in j)) throw new Error('Il ponte è di una versione di prima: aggiorna lo script su Google, poi chiedi un codice nuovo.');
+    if (!j.ok) throw new Error(j.messaggio || 'Non riesco a collegarmi al ponte.');
+    if (!salvaColl({url: a.url, disp: j.disp, chiave: j.chiave, nome: j.nome})) throw new Error('Questo browser non lascia salvare dati: consenti ai siti di salvare dati e riprova.');
+    $('#app').innerHTML = '<p class="load">Un attimo…</p>';
+    await fai(null, 'stato');
+    if (ST) toast(IOS && !STANDALONE ? 'Collegato qui in Safari. L’app della schermata Home si collega a parte, dall’app.' : 'Collegato: questo dispositivo ora usa la console.');
+    return true;
+  } catch (e) { errore(messaggioErrore(e)); return false; }
+  finally { if (el && el.isConnected) { el.disabled = false; el.classList.remove('busy'); } }
+}
+// la fotocamera: un fotogramma ogni 120 ms, ridotto a 800 punti, finché non c'è il QR della console
+const SCAN = {stream: null, timer: 0};
+async function scansiona() {
+  const err = $('#sc-err'), nome = ($('#ab-nome') || {}).value || '';
+  if (err) err.hidden = true;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false}); }
+  catch (e) {
+    const m = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'La fotocamera non è permessa: quando l’app la chiede, consentila. Oppure scrivi il codice qui sotto.'
+      : e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'Non trovo una fotocamera: scrivi il codice qui sotto.' : 'La fotocamera non si apre: scrivi il codice qui sotto.';
+    if (err) { err.textContent = m; err.hidden = false; } else toast(m, true);
+    return;
+  }
+  fermaScanner();
+  SCAN.stream = stream;
+  document.body.insertAdjacentHTML('beforeend', `<div id="scanner" role="dialog" aria-modal="true" aria-label="Inquadra il QR"><video id="sc-video" playsinline muted autoplay></video>
+    <div class="sc-mirino" aria-hidden="true"></div><div class="sc-sotto"><p id="sc-testo">Inquadra il QR che compare nella console.</p><button type="button" class="btn" data-act="scan-annulla">Annulla</button></div></div>`);
+  document.body.classList.add('lock');
+  const v = $('#sc-video'), c = document.createElement('canvas'), ctx = c.getContext('2d', {willReadFrequently: true});
+  v.srcObject = stream;
+  try { await v.play(); } catch (e) { /* parte da sé con autoplay */ }
+  const giro = () => {
+    if (!SCAN.stream) return;
+    if (v.readyState >= 2 && v.videoWidth) {
+      const k = Math.min(1, 800 / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      ctx.drawImage(v, 0, 0, w, h);
+      let t = null;
+      try { t = QR.leggi(ctx.getImageData(0, 0, w, h).data, w, h); } catch (e) { t = null; }
+      if (t) {
+        const a = letturaAbbina(t);
+        if (a) { fermaScanner(); schermataCodice(); $('#ab-nome').value = nome; abbinaCon(a, nome); return; }
+        $('#sc-testo').textContent = 'Questo QR non è quello della console: inquadra quello di «Collega un dispositivo».';
+      }
+    }
+    SCAN.timer = setTimeout(giro, 120);
+  };
+  giro();
+}
+function fermaScanner() {
+  if (SCAN.stream) SCAN.stream.getTracks().forEach(t => t.stop());
+  SCAN.stream = null; clearTimeout(SCAN.timer);
+  const sc = $('#scanner');
+  if (sc) { sc.remove(); if (!UI.sheet) document.body.classList.remove('lock'); }
 }
 function bloccato(m) {
-  UI.sheet = null; renderSheet(); $('#tabs').hidden = true;
+  UI.sheet = null; renderSheet(); $('#tabs').hidden = true; document.body.classList.remove('con-nav');
   $('#app').innerHTML = `<div class="blocco"><h1>Pannello chiuso</h1><p class="muted">${esc(m)}</p><p class="hint">Se nel browser usi più account Google, apri la pagina con quello del ponte: per esempio da una finestra in incognito, entrando solo con quell’account.</p></div>`;
 }
 
@@ -487,9 +1181,11 @@ function render() {
   const V = {clienti: vistaClienti, incassi: vistaIncassi, letture: vistaLetture, avvisi: vistaAvvisi, impostazioni: vistaImpostazioni}[UI.tab] || vistaClienti;
   const c = APP ? coll() : null;
   app.innerHTML = `${V()}<p class="foot">${c ? `${esc(c.nome || 'Questo dispositivo')} collegato al ponte di ${esc(ST.account)}` : `Entrato come ${esc(ST.account)}`} · ponte versione ${esc(ST.versione)}</p>`;
-  const n = daSeguire().length, tabs = $('#tabs');
-  tabs.hidden = false;
-  tabs.innerHTML = SEZIONI.map(([k, t]) => `<button type="button" data-act="tab" data-v="${k}"${UI.tab === k ? ' aria-current="page"' : ''}>${I[k]}<span>${t}</span>${k === 'clienti' && n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+  const n = daSeguire().length, tabs = $('#tabs'), logo = $('.top .logo');
+  tabs.hidden = false; document.body.classList.add('con-nav');
+  tabs.innerHTML = `<div class="nav-top">${logo ? logo.outerHTML : ''}<span class="names"><b>Barista Flow</b><small>Console del servizio</small></span></div>` +
+    SEZIONI.map(([k, t]) => `<button type="button" data-act="tab" data-v="${k}"${UI.tab === k ? ' aria-current="page"' : ''}>${I[k]}<span>${t}</span>${k === 'clienti' && n ? `<span class="n">${n}</span>` : ''}</button>`).join('') +
+    `<div class="nav-piede"><button type="button" class="btn sm" data-act="aggiorna">${I.aggiorna}Aggiorna</button><small>${c ? `${esc(c.nome || 'Questo dispositivo')}, collegato al ponte di ${esc(ST.account)}` : `Entrato come ${esc(ST.account)}`}</small><small>Ponte versione ${esc(ST.versione)}</small></div>`;
   if (UI.sheet) renderSheet();
 }
 function avvisiGravi() {
@@ -530,13 +1226,14 @@ function listaClienti() {
     .filter(b => !q || [b.nome, b.codice, b.note, b.ragione, b.referente, b.telefono, b.email].join(' ').toLowerCase().includes(q))
     .sort((a, b) => UI.filtro === 'seguire' ? peso(a) - peso(b) || a.nome.localeCompare(b.nome, 'it', {sensitivity: 'base'}) : a.nome.localeCompare(b.nome, 'it', {sensitivity: 'base'}));
   if (!bar.length) return `<p class="empty">${q ? 'Nessun cliente con questo nome.' : UI.filtro === 'seguire' ? 'Nessuno da seguire: tutti in regola.' : 'Nessun cliente qui.'}</p>`;
-  return `<div class="list">${bar.map(rigaCliente).join('')}</div>`;
+  return `<div class="list clienti">${bar.map(rigaCliente).join('')}</div>`;
 }
 function rigaCliente(b) {
   const s = abb(b), a = b.abb, tetto = b.tetto || ST.imp.tetto;
   const cop = a.fase === 'libero' ? '' : a.primo ? ` · entro il ${data(a.entro)}` : a.coperto ? ` · fino al ${data(a.coperto)}` : '';
   const visto = b.visto && b.visto.t ? `visto ${quando(b.visto.t)}` : 'mai collegato';
-  return `<button type="button" class="row" data-act="apri" data-c="${esc(b.codice)}">
+  const sel = UI.sheet && UI.sheet.tipo === 'cliente' && UI.sheet.codice === b.codice;
+  return `<button type="button" class="row${sel ? ' sel' : ''}" data-act="apri" data-c="${esc(b.codice)}">
     <span class="m"><span class="tit"><b>${esc(b.nome || 'Senza nome')}</b><span class="chip ${s.cls}">${esc(s.chip)}</span></span>
       <span>${esc(pianoTesto(b))}${esc(cop)}</span><small>Claude ${num(b.usate)}/${num(tetto)} · ${esc(visto)}</small></span>
     <span class="s">${I.chev}</span></button>`;
@@ -563,11 +1260,14 @@ function vistaIncassi() {
       <div class="cifra"><span>In ritardo</span><b>${euro(somma(inRitardo))}</b><small>${inRitardo.length} ${inRitardo.length === 1 ? 'cliente' : 'clienti'}, almeno un canone</small></div>
       <div class="cifra"><span>Da fatturare</span><b>${euro(somma(daFatt))}</b><small>${daFatt.length} ${daFatt.length === 1 ? 'intervento' : 'interventi'}${fatt.length ? ` · ${euro(somma(fatt))} fatturati` : ''}</small></div>
     </div>
+    <div class="colonne"><div class="col">
     ${inRitardo.length ? `<h2>In ritardo</h2><div class="list">${inRitardo.map(b => riga(b, euro(b.canone), `${b.abb.giorni} ${b.abb.giorni === 1 ? 'giorno' : 'giorni'} · ${esc(b.abb.modo === 'attivo' ? 'attivo a mano' : b.abb.fase === 'sospeso' ? 'in sola lettura' : b.abb.fase === 'limitato' ? 'limitato' : b.abb.prossimo ? `si limita il ${data(b.abb.prossimo.data)}` : 'promemoria')}`)).join('')}</div>` : ''}
     <h2>Prossimi 30 giorni</h2>${prossimi.length ? `<div class="list">${prossimi.map(b => riga(b, euro(b.canone), `${b.abb.primo ? 'primo canone' : 'rinnovo'} entro il ${data(b.abb.entro)}`)).join('')}</div>` : '<p class="empty">Nessun canone in scadenza nei prossimi 30 giorni.</p>'}
     ${daFatt.length ? `<h2>Interventi da fatturare</h2><div class="list">${daFatt.map(x => { const b = ST.bar.find(y => y.codice === x.codice); return `<button type="button" class="row" ${b ? `data-act="apri" data-c="${esc(b.codice)}" data-sub="interventi"` : 'disabled'}><span class="m"><b>${esc(x.descrizione)}</b><span>${esc(b ? b.nome : x.bar)} · ${data(x.data)}</span></span><span class="s"><b>${euro(x.importo)}</b></span></button>`; }).join('')}</div>` : ''}
+    </div><div class="col">
     <h2>Canoni incassati, mese per mese</h2>${mesiVisti.length ? `<div class="list">${mesiVisti.map(([m, v]) => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m))}</b><span class="barra"><i style="width:${Math.round(v / max * 100)}%"></i></span></span><span class="s"><b>${euro(v)}</b></span></div>`).join('')}</div>` : '<p class="empty">Ancora nessun pagamento registrato.</p>'}
     ${pag.length ? `<h2>Ultimi pagamenti</h2><div class="list">${pag.slice(0, 15).map(p => { const b = ST.bar.find(y => y.codice === p.codice); return `<button type="button" class="row" ${b ? `data-act="apri" data-c="${esc(b.codice)}"` : 'disabled'}><span class="m"><b>${esc(b ? b.nome : p.bar)}</b><span>${data(p.data)} · ${esc(METODI[p.metodo] || p.metodo)}${p.fino ? ` · fino al ${data(p.fino)}` : ''}</span></span><span class="s"><b>${euro(p.importo)}</b></span></button>`; }).join('')}</div>` : ''}
+    </div></div>
     <p class="hint" style="margin-top:14px">Il margine toglie dai canoni il costo di Claude del mese, in euro al cambio delle Impostazioni (${esc(prezzo(ST.imp.cambio))} € per dollaro).</p>`;
 }
 
@@ -590,9 +1290,9 @@ function vistaLetture() {
   const f = (v, t) => `<button type="button" data-act="fLett" data-v="${v}" aria-pressed="${UI.fLett === v}">${t}</button>`;
   const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class="list">${ST.mesi.map(m => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class="s"><b>${dollari(m.costo)}</b></span></div>`).join('')}</div>` : '';
   return `${hero(esc(nomeMese(ST.mese)), `${num(tot.foto)} <span>${tot.foto === 1 ? 'foto letta' : 'foto lette'}</span>`, `<b>${dollari(tot.costo)}</b> stimati, circa ${euro(tot.costo * ST.imp.cambio)}`)}${avvisiGravi()}
-    <div class="hd"><h2>Ultime letture</h2><div class="seg sm">${f('tutte', 'Tutte')}${f('errori', 'Errori')}</div></div>
-    ${L.length ? righeLetture(L, true) : `<p class="empty">${UI.fLett === 'errori' ? 'Nessun errore fra le ultime letture.' : 'Ancora nessuna lettura. Compariranno qui appena un bar fotografa un’etichetta.'}</p>`}
-    ${mesi}
+    <div class="colonne largo${mesi ? '' : ' uno'}"><div class="col"><div class="hd"><h2>Ultime letture</h2><div class="seg sm">${f('tutte', 'Tutte')}${f('errori', 'Errori')}</div></div>
+    ${L.length ? righeLetture(L, true) : `<p class="empty">${UI.fLett === 'errori' ? 'Nessun errore fra le ultime letture.' : 'Ancora nessuna lettura. Compariranno qui appena un bar fotografa un’etichetta.'}</p>`}</div>
+    ${mesi ? `<div class="col">${mesi}</div>` : ''}</div>
     <p class="hint" style="margin-top:14px">Il costo è una stima: il ponte lo calcola dai token di ogni lettura con i prezzi delle Impostazioni. Il saldo dei crediti è nella Console di Claude. Tutte le letture restano nel foglio «Letture».</p>`;
 }
 
@@ -603,9 +1303,9 @@ function vistaAvvisi() {
   const quandoAv = a => a.al ? `dal ${data(a.dal)} al ${data(a.al)}` : `dal ${data(a.dal)}`;
   const righe = l => `<div class="list">${l.map(a => `<button type="button" class="row" data-act="avviso" data-id="${esc(a.id)}"><span class="m"><span class="tit"><b>${esc(chi(a))}</b>${a.importante ? '<span class="chip red">Importante</span>' : ''}</span><span>${esc(a.testo.length > 140 ? a.testo.slice(0, 140) + '…' : a.testo)}</span><small>${esc(quandoAv(a))}</small></span><span class="s">${I.chev}</span></button>`).join('')}</div>`;
   return `${hero('Nel Barista Flow dei bar', `${num(inCorso.length)} <span>${inCorso.length === 1 ? 'avviso in corso' : 'avvisi in corso'}</span>`, 'Compaiono in «Oggi», in cima alla pagina, finché non scadono.')}
-    <div class="hd"><h2>In corso</h2><button type="button" class="btn sm pri" data-act="avviso">${I.plus}Nuovo avviso</button></div>
-    ${inCorso.length ? righe(inCorso) : '<p class="empty">Nessun avviso in corso.</p>'}
-    ${futuri.length ? `<h2>Programmati</h2>${righe(futuri)}` : ''}${finiti.length ? `<h2>Finiti</h2>${righe(finiti.slice(0, 10))}` : ''}
+    <div class="colonne${futuri.length || finiti.length ? '' : ' uno'}"><div class="col"><div class="hd"><h2>In corso</h2><button type="button" class="btn sm pri" data-act="avviso">${I.plus}Nuovo avviso</button></div>
+    ${inCorso.length ? righe(inCorso) : '<p class="empty">Nessun avviso in corso.</p>'}</div>
+    ${futuri.length || finiti.length ? `<div class="col">${futuri.length ? `<h2>Programmati</h2>${righe(futuri)}` : ''}${finiti.length ? `<h2>Finiti</h2>${righe(finiti.slice(0, 10))}` : ''}</div>` : ''}</div>
     <p class="hint" style="margin-top:14px">Promemoria e ritardi dell’abbonamento il bar li vede da solo: questi sono per tutto il resto, come una manutenzione o una novità.</p>`;
 }
 
@@ -615,7 +1315,7 @@ function vistaImpostazioni() {
   const imp = k => `<button type="button" data-act="impegno" data-v="${k}" aria-pressed="${v.impegno === k}">${IMPEGNI[k]}</button>`;
   const ore = Array.from({length: 24}, (_, h) => `<option value="${h}"${c.emailOra === h ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
   return `${hero('Impostazioni', 'Il servizio', '')}
-    ${cardApp()}
+    <div class="griglia-imp" id="v-imp">${cardApp()}
     <section class="card" id="cfg-abb"><h3>Abbonamenti</h3>
       <p class="hint" style="margin-top:0">Quando un canone scade senza pagamento, il bar vede un promemoria; poi il servizio si limita da solo (niente lettura con Claude né fatture dalla posta) e infine l’app va in sola lettura. I dati restano sempre visibili ed esportabili; gli avvisi delle scadenze dei prodotti non si fermano mai.</p>
       <div class="g2"><label class="fld"><span>Promemoria, giorni prima</span><input type="text" inputmode="numeric" data-k="abb.preavviso" value="${esc(c.preavviso)}"></label>
@@ -651,7 +1351,7 @@ function vistaImpostazioni() {
       <label class="fld"><span>Cambio: euro per un dollaro</span><input type="text" inputmode="decimal" data-k="cl.cambio" value="${esc(prezzo(c.cambio))}" autocomplete="off"></label>
       <p class="hint" style="margin-top:-6px">Per i margini, perché Claude costa in dollari.</p>
       <p class="err" id="cfg-err" role="alert"></p>
-      <button type="button" class="btn pri w" data-act="salva-imp">Salva</button></section>`;
+      <button type="button" class="btn pri w" data-act="salva-imp">Salva</button></section></div>`;
 }
 
 // i dispositivi con l'app della console: ognuno si collega con un codice e si scollega da qui
@@ -661,7 +1361,7 @@ function cardApp() {
   const righe = ds.map(d => `<div class="row ro disp"><span class="m"><b>${esc(d.nome)}${d.id === qui ? ' (questo)' : ''}</b><span>Collegato ${esc(quando(d.creato))}${d.visto && d.visto - d.creato > 60000 ? ` · ultimo uso ${esc(quando(d.visto))}` : ''}</span></span>
       <span class="s"><button type="button" class="btn sm" data-act="scollega-disp" data-id="${esc(d.id)}">Scollega</button></span></div>`).join('');
   return `<section class="card" id="cfg-app"><h3>App sul telefono</h3>
-      <p class="hint" style="margin-top:0">La console anche come app, sul telefono e sull’iPad: apri ${link} e aggiungila alla schermata Home. Ogni dispositivo si collega una volta, con un codice di 6 cifre che chiedi da qui.</p>
+      <p class="hint" style="margin-top:0">La console anche come app, sul telefono e sull’iPad: apri ${link} e aggiungila alla schermata Home. Ogni dispositivo si collega una volta: premi qui «Collega un dispositivo» e dall’app inquadra il QR.</p>
       ${righe ? `<div class="list" style="margin:4px 0 14px">${righe}</div>` : ''}
       <button type="button" class="btn pri w" data-act="abbina-nuovo">Collega un dispositivo</button></section>`;
 }
@@ -684,11 +1384,16 @@ function apri(s) { UI.sheet = s; UI.conferma = null; UI.form = null; UI.bozza = 
 function chiudi() { fermaGiro(); UI.sheet = null; UI.conferma = null; UI.form = null; UI.bozza = {}; renderSheet(); }
 function renderSheet() {
   const box = $('#sheet');
-  if (!UI.sheet) { box.hidden = true; box.classList.remove('fermo'); box.innerHTML = ''; document.body.classList.remove('lock'); return; }
+  const scelto = UI.sheet && UI.sheet.tipo === 'cliente' ? UI.sheet.codice : '';
+  document.querySelectorAll('#app .row[data-c]').forEach(r => r.classList.toggle('sel', r.dataset.c === scelto));
+  if (!UI.sheet) { box.hidden = true; box.classList.remove('fermo', 'dock'); box.innerHTML = ''; document.body.classList.remove('lock', 'dock'); return; }
   const f = FOGLI[UI.sheet.tipo](UI.sheet);
   if (!f) { chiudi(); return; }
   const prima = box.querySelector('.sh-body'), top = prima ? prima.scrollTop : 0;
   box.classList.toggle('fermo', !!prima);   // già aperto: niente animazione, cambia solo il contenuto
+  const dock = UI.sheet.tipo === 'cliente';
+  if (box.classList.contains('dock') !== dock) box.classList.remove('fermo');   // da finestra a pannello: si rifà l'entrata
+  box.classList.toggle('dock', dock); document.body.classList.toggle('dock', dock);
   box.hidden = false; document.body.classList.add('lock');
   box.innerHTML = `<div class="scrim" data-act="chiudi"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(f.titolo)}">
     <header class="sh-head"><h2>${esc(f.titolo)}</h2><button type="button" class="btn icon" data-act="chiudi" aria-label="Chiudi">${I.x}</button></header>
@@ -708,13 +1413,16 @@ const FOGLI = {
     const ind = APP ? (coll() || {}).url || '' : ST.imp.indirizzo;
     if (s.fatto) return {titolo: 'Collega un dispositivo', corpo: `<div class="ok-banner">${I.check}<span>Collegato: <b>${esc(s.fatto)}</b>. Da adesso usa la console.</span></div>`,
       piede: '<button type="button" class="btn pri" data-act="abbina-fatto">Fatto</button>'};
+    const link = ind ? linkAbbina(s.codice, ind) : '', sito = ST.app ? String(ST.app).replace(/^https?:\/{2}/, '').replace(/\/$/, '') : '';
     return {titolo: 'Collega un dispositivo',
-      corpo: `<p class="muted">Nell’app sul telefono o sull’iPad scrivi questo codice. Vale ${esc(s.minuti)} minuti, una volta sola.</p>
-        <p class="codice-grande" id="ab-codice-nuovo" aria-label="Codice ${esc(s.codice.split('').join(' '))}">${esc(s.codice.slice(0, 3))}<span> </span>${esc(s.codice.slice(3))}</p>
-        <p class="hint" style="text-align:center">Scade alle ${esc(ora2(s.scade))}.</p>
-        ${ind ? `<div class="kv"><span>Indirizzo del ponte, da incollare la prima volta</span><div class="val"><span class="url">${esc(ind)}</span><button type="button" class="btn icon" data-act="copia" data-v="${esc(ind)}" aria-label="Copia l’indirizzo">${I.copy}</button></div></div>`
-          : '<p class="hint">La prima volta l’app chiede anche l’indirizzo del ponte: è quello di questa pagina, che finisce con /exec. Salvalo in «Indirizzo per i bar» e qui comparirà da copiare.</p>'}
-        ${ST.app ? `<p class="hint">L’app si apre da <a href="${esc(ST.app)}" target="_blank" rel="noopener">${esc(ST.app.replace(/^https?:\/{2}/, '').replace(/\/$/, ''))}</a>.</p>` : ''}`,
+      corpo: `${link ? `<div class="qr-box"><div class="qr" id="ab-qr">${QR.svg(link, {titolo: 'QR per collegare un dispositivo'})}</div>
+          <p class="qr-testo">Nell’app sul telefono o sull’iPad premi <b>Inquadra il QR</b> e inquadra questo.</p></div>
+        <p class="oppure"><span>oppure scrivi il codice</span></p>` : '<p class="muted">Nell’app sul telefono o sull’iPad scrivi questo codice.</p>'}
+        <p class="codice-grande${link ? ' medio' : ''}" id="ab-codice-nuovo" aria-label="Codice ${esc(s.codice.split('').join(' '))}">${esc(s.codice.slice(0, 3))}<span> </span>${esc(s.codice.slice(3))}</p>
+        <p class="hint" style="text-align:center">Vale ${esc(s.minuti)} minuti, una volta sola: scade alle ${esc(ora2(s.scade))}.</p>
+        ${ind ? `<div class="kv"><span>Indirizzo del ponte, se scrivi il codice a mano la prima volta</span><div class="val"><span class="url">${esc(ind)}</span><button type="button" class="btn icon" data-act="copia" data-v="${esc(ind)}" aria-label="Copia l’indirizzo">${I.copy}</button></div></div>`
+          : '<p class="hint">Per il QR serve l’indirizzo del ponte: è quello di questa pagina, che finisce con /exec. Salvalo in «Indirizzo per i bar» e qui comparirà il QR.</p>'}
+        ${sito ? `<p class="hint">L’app non c’è ancora? Si apre da <a href="${esc(ST.app)}" target="_blank" rel="noopener">${esc(sito)}</a>: su iPhone e iPad in Safari, poi Condividi → «Aggiungi alla schermata Home».</p>` : ''}`,
       piede: '<button type="button" class="btn pri" data-act="abbina-fatto">Fatto</button>'};
   },
   chiave: () => ({titolo: 'Chiave API di Claude',
@@ -897,18 +1605,11 @@ const AZ = {
     if (u === 'dev') { $('#ab-url-f').hidden = false; return errore('Questo è l’indirizzo di prova del ponte (finisce con /dev): usa quello che finisce con /exec.'); }
     if (!u) { $('#ab-url-f').hidden = false; return errore('Incolla l’indirizzo del ponte: comincia con https://script.google.com/macros/s/ e finisce con /exec.'); }
     if (codice.length !== 6) return errore('Il codice ha 6 cifre: lo trovi nella console, in Impostazioni → App sul telefono.');
-    el.disabled = true; el.classList.add('busy');
-    try {
-      const j = await alPonte(u, {cosa: 'abbina', codice, nome: nome || nomeDispositivo()});
-      if (!j || !('versione' in j)) throw new Error('Il ponte è di una versione di prima: aggiorna lo script su Google, poi chiedi un codice nuovo.');
-      if (!j.ok) throw new Error(j.messaggio || 'Non riesco a collegarmi al ponte.');
-      if (!salvaColl({url: u, disp: j.disp, chiave: j.chiave, nome: j.nome})) throw new Error('Questo browser non lascia salvare dati: consenti ai siti di salvare dati e riprova.');
-      $('#app').innerHTML = '<p class="load">Un attimo…</p>';
-      await fai(null, 'stato');
-      if (ST) toast('Collegato: questo dispositivo ora usa la console.');
-    } catch (e) { if (err.isConnected) errore(messaggioErrore(e)); }
-    finally { if (el.isConnected) { el.disabled = false; el.classList.remove('busy'); } }
+    await abbinaCon({codice, url: u}, nome, el);
   },
+  scansiona: () => scansiona(),
+  'scan-annulla': () => fermaScanner(),
+  'collega-safari': el => { const a = UI.link; UI.link = null; if (a) abbinaCon(a, nomeDispositivo(), el); else schermataCodice(); },
   'scollega-disp': async el => {   // primo tocco: chiede conferma sul pulsante stesso; secondo tocco: scollega
     if (!el.dataset.sicuro) {
       el.dataset.sicuro = '1'; el.classList.add('dan'); el.textContent = 'Sicuro?';
@@ -1050,6 +1751,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => { const k = e.target.dataset.k; if (k && e.target.closest('#sheet')) UI.bozza[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && SCAN.stream) { fermaScanner(); return; }
   if (e.key === 'Escape' && UI.sheet) chiudi();
   if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')) {   // Invio in un campo: come il pulsante principale del suo modulo
     const box = e.target.closest('.modulo, .card, #sheet .sh-body') || document;
@@ -1057,10 +1759,19 @@ document.addEventListener('keydown', e => {
     if (b) { e.preventDefault(); b.click(); }
   }
 });
+// un link di collegamento aperto con l'app già aperta (cambia solo il #): come all'avvio
+addEventListener('hashchange', () => {
+  const a = APP ? letturaAbbina(location.hash) : null;
+  if (!a) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (coll()) toast('Questo dispositivo è già collegato al ponte: il QR non serve.');
+  else if (IOS && !STANDALONE) schermataSafari(a);
+  else { schermataCodice(); abbinaCon(a, nomeDispositivo()); }
+});
 // tornando sulla pagina dopo un po', i numeri si aggiornano da soli
 let nascosta = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { nascosta = Date.now(); return; }
+  if (document.hidden) { nascosta = Date.now(); fermaScanner(); return; }   // uscendo dall'app la fotocamera si chiude
   if (nascosta && Date.now() - nascosta > 30000 && !UI.sheet) fai(null, 'stato');
 });
 
@@ -1071,11 +1782,17 @@ function guasto(titolo, msg, e) {
     <p class="hint">Ricarica la pagina; se si ripete, manda una foto di questa schermata.</p></div>`;
 }
 window.__parte = 2;
+const DAL_LINK = APP ? letturaAbbina(location.hash) : null;
+if (DAL_LINK) history.replaceState(null, '', location.pathname + location.search);   // il codice non resta nell'indirizzo
 try {
   if (ST) render();
   else if (ERRORE_PONTE) guasto('Il ponte ha dato un errore', ERRORE_PONTE);
+  else if (DAL_LINK && !coll()) { if (IOS && !STANDALONE) schermataSafari(DAL_LINK); else { schermataCodice(); abbinaCon(DAL_LINK, nomeDispositivo()); } }
   else if (APP && !coll()) schermataCodice();
-  else fai(null, 'stato').then(() => { if (!ST && !$('.blocco') && !$('#abbina')) $('#app').innerHTML = '<div class="blocco"><h1>Il ponte non risponde</h1><p class="muted">Ricarica la pagina fra poco.</p></div>'; });
+  else {
+    if (DAL_LINK) toast('Questo dispositivo è già collegato al ponte: il QR non serve.');
+    fai(null, 'stato').then(() => { if (!ST && !$('.blocco') && !$('#abbina')) $('#app').innerHTML = '<div class="blocco"><h1>Il ponte non risponde</h1><p class="muted">Ricarica la pagina fra poco.</p></div>'; });
+  }
 } catch (e) { guasto('La console si è fermata all’avvio', (e && e.message) || String(e), e); }
 window.__parte = 3;
 </script>

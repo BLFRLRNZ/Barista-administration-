@@ -92,10 +92,10 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 
 /* barra in basso */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));max-width:720px;margin:0 auto;padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);background:color-mix(in srgb,var(--surf) 92%,transparent);backdrop-filter:saturate(160%) blur(18px);-webkit-backdrop-filter:saturate(160%) blur(18px);border-top:1px solid var(--line)}
-.tabs button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:52px;padding:4px 0 2px;border:0;border-radius:12px;background:none;color:var(--ink2);font-size:11.5px;font-weight:550;letter-spacing:.01em;cursor:pointer}
-.tabs button svg.i{width:23px;height:23px}
-.tabs button[aria-current=page]{color:var(--pri)}
-.tabs button[aria-current=page] svg.i{stroke-width:2}
+.tabs>button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:52px;padding:4px 0 2px;border:0;border-radius:12px;background:none;color:var(--ink2);font-size:11.5px;font-weight:550;letter-spacing:.01em;cursor:pointer}
+.tabs>button svg.i{width:23px;height:23px}
+.tabs>button[aria-current=page]{color:var(--pri)}
+.tabs>button[aria-current=page] svg.i{stroke-width:2}
 .tabs .n{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;line-height:18px}
 @media (min-width:760px){.tabs{border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0}}
 
@@ -268,6 +268,75 @@ body.lock #toast{bottom:calc(env(safe-area-inset-bottom) + 18px)}
 .codice-in{font-family:var(--mono);font-size:22px;letter-spacing:.12em;font-variant-numeric:tabular-nums}
 .row.disp{cursor:default}
 .lnk{border:0;padding:0;background:none;color:var(--pri);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.btn.grande{height:56px;font-size:16.5px;border-radius:14px}
+.btn.grande svg.i{width:22px;height:22px}
+.oppure{display:flex;align-items:center;gap:12px;margin:18px 0 14px;color:var(--ink3);font-size:13px;font-weight:550}
+.oppure::before,.oppure::after{content:"";flex:1;border-top:1px solid var(--line)}
+.qr-box{display:grid;justify-items:center;gap:10px;margin:2px 0 4px}
+.qr{width:min(300px,76vw);padding:10px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px var(--edge),var(--sh1)}
+.qr svg{display:block;width:100%;height:auto}
+.qr-testo{margin:0;max-width:340px;text-align:center;font-size:14.5px;color:var(--ink2)}
+.qr-testo b{color:var(--ink)}
+.codice-grande.medio{margin:6px 0 2px;font-size:32px}
+/* il cliente scelto nell'elenco, mentre la sua scheda è aperta accanto */
+.row.sel{background:var(--pritint)}
+.row.sel .chev{color:var(--pri)}
+/* colonne affiancate quando c'è posto: sul telefono una sotto l'altra */
+#app{container-type:inline-size}
+.colonne>.col+.col{margin-top:28px}
+.nav-top,.nav-piede{display:none}
+@container (min-width:760px){
+  .cifre{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .list.clienti .row .m{grid-template-columns:minmax(0,1.45fr) minmax(0,1.15fr) minmax(0,.9fr);align-items:center;column-gap:24px}
+  .colonne{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 32px;align-items:start}
+  .colonne.largo{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+  .colonne.uno{display:block}
+  .colonne>.col+.col{margin-top:0}
+  .colonne>.col>h2:first-child,.colonne>.col>.hd:first-child{margin-top:0}
+  .colonne>.col>h2:first-child{min-height:38px}   /* alla stessa altezza della testata con il pulsante, nell'altra colonna */
+  .griglia-imp{columns:2;column-gap:16px}
+  .griglia-imp>.card{break-inside:avoid}
+}
+/* schermi grandi (iPad in orizzontale, computer): le sezioni a sinistra, la pagina larga */
+@media (min-width:1000px){
+  :root{--nav:244px}
+  body.con-nav{padding-bottom:0}
+  body.con-nav .top,body.con-nav .foot{display:none}
+  body.con-nav .wrap{max-width:none;margin:0 0 0 var(--nav);padding:30px 44px 48px}
+  body.con-nav #app{max-width:1160px;margin:0 auto}
+  body.con-nav .hero{margin-top:6px}
+  body.con-nav #toast{left:var(--nav);bottom:28px}
+  .tabs{top:0;right:auto;bottom:0;width:var(--nav);max-width:none;margin:0;display:flex;flex-direction:column;gap:2px;padding:calc(env(safe-area-inset-top) + 22px) 14px 16px;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--surf);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .tabs .nav-top{display:flex;align-items:center;gap:11px;margin:0 6px 24px}
+  .tabs>button{flex-direction:row;justify-content:flex-start;gap:12px;min-height:46px;padding:0 12px;font-size:15px;letter-spacing:0}
+  .tabs>button svg.i{width:21px;height:21px}
+  .tabs>button:hover{background:var(--surf2);color:var(--ink)}
+  .tabs>button[aria-current=page]{background:var(--pritint);color:var(--pri);font-weight:650}
+  .tabs .n{position:static;margin-left:auto}
+  .tabs .nav-piede{display:grid;gap:2px;margin-top:auto;padding:14px 6px 0;border-top:1px solid var(--line)}
+  .tabs .nav-piede small{font-size:12.5px;line-height:1.45;color:var(--ink3);overflow-wrap:anywhere}
+  .tabs .nav-piede .btn{justify-content:flex-start;gap:10px;height:40px;margin:0 0 6px;padding:0 10px;background:transparent;box-shadow:none;color:var(--ink2);font-weight:550}
+  .tabs .nav-piede .btn:hover{background:var(--surf2);color:var(--ink)}
+}
+/* e con ancora più posto: la scheda del cliente resta aperta accanto all'elenco, che si può ancora usare */
+@media (min-width:1100px){
+  :root{--dock:min(480px,38vw)}
+  body.dock .wrap{margin-right:var(--dock)}
+  body.dock #toast{right:var(--dock)}
+  body.lock.dock{overflow:auto}
+  #sheet.dock{left:auto;width:var(--dock);align-items:stretch}
+  #sheet.dock .scrim{display:none}
+  #sheet.dock .sheet{max-width:none;max-height:none;height:100%;border-radius:0;box-shadow:none;border-left:1px solid var(--line);animation:da-destra .22s cubic-bezier(.2,.85,.25,1)}
+  #sheet.dock .sh-head{padding-top:calc(env(safe-area-inset-top) + 18px)}
+}
+@keyframes da-destra{from{transform:translateX(28px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){#sheet.dock .sheet{animation:none}}
+#scanner{position:fixed;inset:0;z-index:80;background:#000;color:#fff}
+#scanner video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sc-mirino{position:absolute;left:50%;top:44%;width:min(68vw,68vh,340px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:22px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45);outline:3px solid rgba(255,255,255,.9);outline-offset:-3px}
+.sc-sotto{position:absolute;left:0;right:0;bottom:0;display:grid;justify-items:center;gap:12px;padding:16px 20px calc(env(safe-area-inset-bottom) + 22px);text-align:center}
+.sc-sotto p{margin:0;max-width:360px;font-size:15.5px;font-weight:550;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.sc-sotto .btn{min-width:160px;background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 </style>
 </head>
 <body>
@@ -282,6 +351,7 @@ body.lock #toast{bottom:calc(env(safe-area-inset-bottom) + 18px)}
 <nav class="tabs" id="tabs" aria-label="Sezioni" hidden></nav>
 <div id="sheet" hidden></div>
 <div id="toast" aria-live="polite"></div>
+<!--QR-->
 <script>
 "use strict";
 /* Attenzione: prima di servire la pagina Google toglie i commenti dagli script, con un lettore che non conosce i template
@@ -332,6 +402,8 @@ const IMPEGNI = {low: 'Basso', medium: 'Medio', high: 'Alto'};
 const mensile = b => b.piano && b.canone ? b.canone / PIANI[b.piano][1] : 0;
 const I = {
   plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  aggiorna: '<svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
+  qr: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 19.5V20M20 14v.5"/></svg>',
   check: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   chev: '<svg class="i chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   x: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -394,6 +466,26 @@ function nomeDispositivo() {
   if (/Windows/.test(u)) return 'Computer';
   return 'Dispositivo';
 }
+// iPhone e iPad (anche quando l'iPad si presenta come Mac); l'app della schermata Home ha i dati separati da Safari
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const TOCCO = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);   // telefono o tablet: niente tastiera aperta da sola
+const FOTOCAMERA = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+// il link del collegamento, nel QR: l'app con codice e ponte dopo il #, così non passano dal sito dell'app.
+// Il ponte di Google si scrive corto (solo l'ID del deployment): il QR resta piccolo e si legge meglio.
+function linkAbbina(codice, ponte) {
+  const m = /^https:\/{2}script\.google\.com\/(?:a\/macros\/([a-z0-9.-]+)|macros)\/s\/([\w-]{20,})\/exec$/i.exec(ponte);
+  const base = APP ? location.origin + location.pathname : String(ST.app || '').split('#')[0];
+  return base + '#abbina=' + codice + (m ? '.' + m[2] + (m[1] ? '.' + m[1] : '') : '&ponte=' + encodeURIComponent(ponte));
+}
+// dal testo di un QR (o dall'indirizzo con cui si apre l'app): {codice, url} del ponte, o null se non è un collegamento
+function letturaAbbina(testo) {
+  const h = String(testo || '').split('#')[1] || '', q = new URLSearchParams(h), a = q.get('abbina') || '';
+  const m = /^(\d{6})(?:\.([\w-]{20,})(?:\.([a-z0-9.-]+))?)?$/i.exec(a);
+  if (!m) return null;
+  const url = m[2] ? 'https://script.google.com/' + (m[3] ? 'a/macros/' + m[3] : 'macros') + '/s/' + m[2] + '/exec' : pulisciPonte(q.get('ponte') || '');
+  return url && url !== 'dev' ? {codice: m[1], url} : null;
+}
 const messaggioErrore = e => String((e && e.message) || e || 'Errore').replace(/^(Error|Exception|ScriptError):\s*/i, '');
 function toast(t, ko) {
   const box = $('#toast'), el = document.createElement('div');
@@ -419,29 +511,109 @@ async function fai(btn, azione, dati, errEl) {
     if (btn && btn.isConnected) { btn.disabled = false; btn.classList.remove('busy'); }
   }
 }
-// l'app non ancora collegata (o scollegata dal pannello): indirizzo del ponte e codice di 6 cifre
+// l'app non ancora collegata (o scollegata dal pannello): il QR della console, o il codice di 6 cifre a mano
 function schermataCodice(msg) {
-  UI.sheet = null; renderSheet(); $('#tabs').hidden = true; ST = null;
+  fermaScanner();
+  UI.sheet = null; renderSheet(); $('#tabs').hidden = true; ST = null; document.body.classList.remove('con-nav');
   const pr = leggiColl(), url = (pr && pr.url) || '';
   $('#app').innerHTML = `${hero('Primo avvio', 'Collega questo dispositivo', 'Una volta sola: poi l’app resta collegata al tuo ponte.')}
     ${msg ? `<div class="alert amb">${I.alert}<div><p>${esc(msg)}</p></div></div>` : ''}
     <section class="card" id="abbina">
-      <ol class="passi">
-        <li>Apri la console del ponte su Google con l’account del ponte: sul computer, o in Safari.</li>
+      <label class="fld"><span>Nome di questo dispositivo</span><input type="text" id="ab-nome" maxlength="40" value="${esc(nomeDispositivo())}" autocomplete="off"></label>
+      ${FOTOCAMERA ? `<button type="button" class="btn pri w grande" data-act="scansiona">${I.qr}Inquadra il QR</button>
+      <p class="hint">Il QR compare nella console, sul computer o su un dispositivo già collegato: Impostazioni → «App sul telefono» → <b>Collega un dispositivo</b>.</p>
+      <p class="err" id="sc-err" role="alert" hidden></p>
+      <p class="oppure"><span>oppure con il codice</span></p>` : `<ol class="passi">
+        <li>Apri la console del ponte: su Google con l’account del ponte, o su un dispositivo già collegato.</li>
         <li>In Impostazioni, sotto «App sul telefono», premi <b>Collega un dispositivo</b>: compare un codice di 6 cifre.</li>
         <li>Scrivilo qui sotto${url ? '' : ', con l’indirizzo del ponte (dalla stessa finestra lo copi con un tocco)'}.</li>
-      </ol>
+      </ol>`}
       <label class="fld"${url ? ' hidden' : ''} id="ab-url-f"><span>Indirizzo del ponte</span><input type="url" id="ab-url" value="${esc(url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       ${url ? `<p class="hint">Ponte: <span class="url">${esc(url)}</span> <button type="button" class="lnk" data-act="ab-cambia">Cambia</button></p>` : ''}
-      <div class="g2"><label class="fld"><span>Codice</span><input type="text" id="ab-codice" class="codice-in" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="000 000"></label>
-        <label class="fld"><span>Nome di questo dispositivo</span><input type="text" id="ab-nome" maxlength="40" value="${esc(nomeDispositivo())}" autocomplete="off"></label></div>
+      <label class="fld"><span>Codice</span><input type="text" id="ab-codice" class="codice-in" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="000 000"></label>
       <p class="err" id="ab-err" role="alert" hidden></p>
-      <button type="button" class="btn pri w" data-act="abbina-qui">Collega</button>
+      <button type="button" class="btn w${FOTOCAMERA ? '' : ' pri'}" data-act="abbina-qui">Collega con il codice</button>
     </section>`;
-  const f = $(url ? '#ab-codice' : '#ab-url'); if (f) f.focus({preventScroll: true});
+  if (!TOCCO) { const f = $(url ? '#ab-codice' : '#ab-url'); if (f) f.focus({preventScroll: true}); }   // sul telefono la tastiera coprirebbe il QR
+}
+// aperta da un QR inquadrato con la Fotocamera di iPhone o iPad: si è in Safari, non nell'app della schermata Home.
+// Il codice vale una volta sola: prima di usarlo si chiede dove serve la console.
+function schermataSafari(a) {
+  UI.link = a; $('#tabs').hidden = true; document.body.classList.remove('con-nav');
+  $('#app').innerHTML = `${hero('Collegamento', 'Dove vuoi la console?', 'Il QR collega una volta sola.')}
+    <section class="card" id="dove">
+      <h3>Come app, con l’icona sulla schermata Home</h3>
+      <ol class="passi"><li>Qui in Safari: Condividi → <b>Aggiungi alla schermata Home</b>.</li><li>Apri l’app dall’icona e premi <b>Inquadra il QR</b>: inquadra lo stesso QR, che vale ancora qualche minuto.</li></ol>
+      <h3 style="margin-top:18px">Qui in Safari</h3>
+      <p class="hint" style="margin-top:0">La console resta in Safari; l’app della schermata Home ha i suoi dati e andrebbe collegata a parte.</p>
+      <p class="err" id="ab-err" role="alert" hidden></p>
+      <button type="button" class="btn w" data-act="collega-safari">Usa la console in Safari</button>
+    </section>`;
+}
+// collegarsi al ponte: dal QR, dal link o dal codice scritto a mano
+async function abbinaCon(a, nome, el) {
+  const err = $('#ab-err'), errore = m => { if (err && err.isConnected) { err.textContent = m; err.hidden = false; } else schermataCodice(m); };
+  if (err) err.hidden = true;
+  if (el) { el.disabled = true; el.classList.add('busy'); }
+  try {
+    const j = await alPonte(a.url, {cosa: 'abbina', codice: a.codice, nome: (nome || nomeDispositivo()).slice(0, 40)});
+    if (!j || !('versione' in j)) throw new Error('Il ponte è di una versione di prima: aggiorna lo script su Google, poi chiedi un codice nuovo.');
+    if (!j.ok) throw new Error(j.messaggio || 'Non riesco a collegarmi al ponte.');
+    if (!salvaColl({url: a.url, disp: j.disp, chiave: j.chiave, nome: j.nome})) throw new Error('Questo browser non lascia salvare dati: consenti ai siti di salvare dati e riprova.');
+    $('#app').innerHTML = '<p class="load">Un attimo…</p>';
+    await fai(null, 'stato');
+    if (ST) toast(IOS && !STANDALONE ? 'Collegato qui in Safari. L’app della schermata Home si collega a parte, dall’app.' : 'Collegato: questo dispositivo ora usa la console.');
+    return true;
+  } catch (e) { errore(messaggioErrore(e)); return false; }
+  finally { if (el && el.isConnected) { el.disabled = false; el.classList.remove('busy'); } }
+}
+// la fotocamera: un fotogramma ogni 120 ms, ridotto a 800 punti, finché non c'è il QR della console
+const SCAN = {stream: null, timer: 0};
+async function scansiona() {
+  const err = $('#sc-err'), nome = ($('#ab-nome') || {}).value || '';
+  if (err) err.hidden = true;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false}); }
+  catch (e) {
+    const m = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'La fotocamera non è permessa: quando l’app la chiede, consentila. Oppure scrivi il codice qui sotto.'
+      : e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'Non trovo una fotocamera: scrivi il codice qui sotto.' : 'La fotocamera non si apre: scrivi il codice qui sotto.';
+    if (err) { err.textContent = m; err.hidden = false; } else toast(m, true);
+    return;
+  }
+  fermaScanner();
+  SCAN.stream = stream;
+  document.body.insertAdjacentHTML('beforeend', `<div id="scanner" role="dialog" aria-modal="true" aria-label="Inquadra il QR"><video id="sc-video" playsinline muted autoplay></video>
+    <div class="sc-mirino" aria-hidden="true"></div><div class="sc-sotto"><p id="sc-testo">Inquadra il QR che compare nella console.</p><button type="button" class="btn" data-act="scan-annulla">Annulla</button></div></div>`);
+  document.body.classList.add('lock');
+  const v = $('#sc-video'), c = document.createElement('canvas'), ctx = c.getContext('2d', {willReadFrequently: true});
+  v.srcObject = stream;
+  try { await v.play(); } catch (e) { /* parte da sé con autoplay */ }
+  const giro = () => {
+    if (!SCAN.stream) return;
+    if (v.readyState >= 2 && v.videoWidth) {
+      const k = Math.min(1, 800 / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      ctx.drawImage(v, 0, 0, w, h);
+      let t = null;
+      try { t = QR.leggi(ctx.getImageData(0, 0, w, h).data, w, h); } catch (e) { t = null; }
+      if (t) {
+        const a = letturaAbbina(t);
+        if (a) { fermaScanner(); schermataCodice(); $('#ab-nome').value = nome; abbinaCon(a, nome); return; }
+        $('#sc-testo').textContent = 'Questo QR non è quello della console: inquadra quello di «Collega un dispositivo».';
+      }
+    }
+    SCAN.timer = setTimeout(giro, 120);
+  };
+  giro();
+}
+function fermaScanner() {
+  if (SCAN.stream) SCAN.stream.getTracks().forEach(t => t.stop());
+  SCAN.stream = null; clearTimeout(SCAN.timer);
+  const sc = $('#scanner');
+  if (sc) { sc.remove(); if (!UI.sheet) document.body.classList.remove('lock'); }
 }
 function bloccato(m) {
-  UI.sheet = null; renderSheet(); $('#tabs').hidden = true;
+  UI.sheet = null; renderSheet(); $('#tabs').hidden = true; document.body.classList.remove('con-nav');
   $('#app').innerHTML = `<div class="blocco"><h1>Pannello chiuso</h1><p class="muted">${esc(m)}</p><p class="hint">Se nel browser usi più account Google, apri la pagina con quello del ponte: per esempio da una finestra in incognito, entrando solo con quell’account.</p></div>`;
 }
 
@@ -476,9 +648,11 @@ function render() {
   const V = {clienti: vistaClienti, incassi: vistaIncassi, letture: vistaLetture, avvisi: vistaAvvisi, impostazioni: vistaImpostazioni}[UI.tab] || vistaClienti;
   const c = APP ? coll() : null;
   app.innerHTML = `${V()}<p class="foot">${c ? `${esc(c.nome || 'Questo dispositivo')} collegato al ponte di ${esc(ST.account)}` : `Entrato come ${esc(ST.account)}`} · ponte versione ${esc(ST.versione)}</p>`;
-  const n = daSeguire().length, tabs = $('#tabs');
-  tabs.hidden = false;
-  tabs.innerHTML = SEZIONI.map(([k, t]) => `<button type="button" data-act="tab" data-v="${k}"${UI.tab === k ? ' aria-current="page"' : ''}>${I[k]}<span>${t}</span>${k === 'clienti' && n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+  const n = daSeguire().length, tabs = $('#tabs'), logo = $('.top .logo');
+  tabs.hidden = false; document.body.classList.add('con-nav');
+  tabs.innerHTML = `<div class="nav-top">${logo ? logo.outerHTML : ''}<span class="names"><b>Barista Flow</b><small>Console del servizio</small></span></div>` +
+    SEZIONI.map(([k, t]) => `<button type="button" data-act="tab" data-v="${k}"${UI.tab === k ? ' aria-current="page"' : ''}>${I[k]}<span>${t}</span>${k === 'clienti' && n ? `<span class="n">${n}</span>` : ''}</button>`).join('') +
+    `<div class="nav-piede"><button type="button" class="btn sm" data-act="aggiorna">${I.aggiorna}Aggiorna</button><small>${c ? `${esc(c.nome || 'Questo dispositivo')}, collegato al ponte di ${esc(ST.account)}` : `Entrato come ${esc(ST.account)}`}</small><small>Ponte versione ${esc(ST.versione)}</small></div>`;
   if (UI.sheet) renderSheet();
 }
 function avvisiGravi() {
@@ -519,13 +693,14 @@ function listaClienti() {
     .filter(b => !q || [b.nome, b.codice, b.note, b.ragione, b.referente, b.telefono, b.email].join(' ').toLowerCase().includes(q))
     .sort((a, b) => UI.filtro === 'seguire' ? peso(a) - peso(b) || a.nome.localeCompare(b.nome, 'it', {sensitivity: 'base'}) : a.nome.localeCompare(b.nome, 'it', {sensitivity: 'base'}));
   if (!bar.length) return `<p class="empty">${q ? 'Nessun cliente con questo nome.' : UI.filtro === 'seguire' ? 'Nessuno da seguire: tutti in regola.' : 'Nessun cliente qui.'}</p>`;
-  return `<div class="list">${bar.map(rigaCliente).join('')}</div>`;
+  return `<div class="list clienti">${bar.map(rigaCliente).join('')}</div>`;
 }
 function rigaCliente(b) {
   const s = abb(b), a = b.abb, tetto = b.tetto || ST.imp.tetto;
   const cop = a.fase === 'libero' ? '' : a.primo ? ` · entro il ${data(a.entro)}` : a.coperto ? ` · fino al ${data(a.coperto)}` : '';
   const visto = b.visto && b.visto.t ? `visto ${quando(b.visto.t)}` : 'mai collegato';
-  return `<button type="button" class="row" data-act="apri" data-c="${esc(b.codice)}">
+  const sel = UI.sheet && UI.sheet.tipo === 'cliente' && UI.sheet.codice === b.codice;
+  return `<button type="button" class="row${sel ? ' sel' : ''}" data-act="apri" data-c="${esc(b.codice)}">
     <span class="m"><span class="tit"><b>${esc(b.nome || 'Senza nome')}</b><span class="chip ${s.cls}">${esc(s.chip)}</span></span>
       <span>${esc(pianoTesto(b))}${esc(cop)}</span><small>Claude ${num(b.usate)}/${num(tetto)} · ${esc(visto)}</small></span>
     <span class="s">${I.chev}</span></button>`;
@@ -552,11 +727,14 @@ function vistaIncassi() {
       <div class="cifra"><span>In ritardo</span><b>${euro(somma(inRitardo))}</b><small>${inRitardo.length} ${inRitardo.length === 1 ? 'cliente' : 'clienti'}, almeno un canone</small></div>
       <div class="cifra"><span>Da fatturare</span><b>${euro(somma(daFatt))}</b><small>${daFatt.length} ${daFatt.length === 1 ? 'intervento' : 'interventi'}${fatt.length ? ` · ${euro(somma(fatt))} fatturati` : ''}</small></div>
     </div>
+    <div class="colonne"><div class="col">
     ${inRitardo.length ? `<h2>In ritardo</h2><div class="list">${inRitardo.map(b => riga(b, euro(b.canone), `${b.abb.giorni} ${b.abb.giorni === 1 ? 'giorno' : 'giorni'} · ${esc(b.abb.modo === 'attivo' ? 'attivo a mano' : b.abb.fase === 'sospeso' ? 'in sola lettura' : b.abb.fase === 'limitato' ? 'limitato' : b.abb.prossimo ? `si limita il ${data(b.abb.prossimo.data)}` : 'promemoria')}`)).join('')}</div>` : ''}
     <h2>Prossimi 30 giorni</h2>${prossimi.length ? `<div class="list">${prossimi.map(b => riga(b, euro(b.canone), `${b.abb.primo ? 'primo canone' : 'rinnovo'} entro il ${data(b.abb.entro)}`)).join('')}</div>` : '<p class="empty">Nessun canone in scadenza nei prossimi 30 giorni.</p>'}
     ${daFatt.length ? `<h2>Interventi da fatturare</h2><div class="list">${daFatt.map(x => { const b = ST.bar.find(y => y.codice === x.codice); return `<button type="button" class="row" ${b ? `data-act="apri" data-c="${esc(b.codice)}" data-sub="interventi"` : 'disabled'}><span class="m"><b>${esc(x.descrizione)}</b><span>${esc(b ? b.nome : x.bar)} · ${data(x.data)}</span></span><span class="s"><b>${euro(x.importo)}</b></span></button>`; }).join('')}</div>` : ''}
+    </div><div class="col">
     <h2>Canoni incassati, mese per mese</h2>${mesiVisti.length ? `<div class="list">${mesiVisti.map(([m, v]) => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m))}</b><span class="barra"><i style="width:${Math.round(v / max * 100)}%"></i></span></span><span class="s"><b>${euro(v)}</b></span></div>`).join('')}</div>` : '<p class="empty">Ancora nessun pagamento registrato.</p>'}
     ${pag.length ? `<h2>Ultimi pagamenti</h2><div class="list">${pag.slice(0, 15).map(p => { const b = ST.bar.find(y => y.codice === p.codice); return `<button type="button" class="row" ${b ? `data-act="apri" data-c="${esc(b.codice)}"` : 'disabled'}><span class="m"><b>${esc(b ? b.nome : p.bar)}</b><span>${data(p.data)} · ${esc(METODI[p.metodo] || p.metodo)}${p.fino ? ` · fino al ${data(p.fino)}` : ''}</span></span><span class="s"><b>${euro(p.importo)}</b></span></button>`; }).join('')}</div>` : ''}
+    </div></div>
     <p class="hint" style="margin-top:14px">Il margine toglie dai canoni il costo di Claude del mese, in euro al cambio delle Impostazioni (${esc(prezzo(ST.imp.cambio))} € per dollaro).</p>`;
 }
 
@@ -579,9 +757,9 @@ function vistaLetture() {
   const f = (v, t) => `<button type="button" data-act="fLett" data-v="${v}" aria-pressed="${UI.fLett === v}">${t}</button>`;
   const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class="list">${ST.mesi.map(m => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class="s"><b>${dollari(m.costo)}</b></span></div>`).join('')}</div>` : '';
   return `${hero(esc(nomeMese(ST.mese)), `${num(tot.foto)} <span>${tot.foto === 1 ? 'foto letta' : 'foto lette'}</span>`, `<b>${dollari(tot.costo)}</b> stimati, circa ${euro(tot.costo * ST.imp.cambio)}`)}${avvisiGravi()}
-    <div class="hd"><h2>Ultime letture</h2><div class="seg sm">${f('tutte', 'Tutte')}${f('errori', 'Errori')}</div></div>
-    ${L.length ? righeLetture(L, true) : `<p class="empty">${UI.fLett === 'errori' ? 'Nessun errore fra le ultime letture.' : 'Ancora nessuna lettura. Compariranno qui appena un bar fotografa un’etichetta.'}</p>`}
-    ${mesi}
+    <div class="colonne largo${mesi ? '' : ' uno'}"><div class="col"><div class="hd"><h2>Ultime letture</h2><div class="seg sm">${f('tutte', 'Tutte')}${f('errori', 'Errori')}</div></div>
+    ${L.length ? righeLetture(L, true) : `<p class="empty">${UI.fLett === 'errori' ? 'Nessun errore fra le ultime letture.' : 'Ancora nessuna lettura. Compariranno qui appena un bar fotografa un’etichetta.'}</p>`}</div>
+    ${mesi ? `<div class="col">${mesi}</div>` : ''}</div>
     <p class="hint" style="margin-top:14px">Il costo è una stima: il ponte lo calcola dai token di ogni lettura con i prezzi delle Impostazioni. Il saldo dei crediti è nella Console di Claude. Tutte le letture restano nel foglio «Letture».</p>`;
 }
 
@@ -592,9 +770,9 @@ function vistaAvvisi() {
   const quandoAv = a => a.al ? `dal ${data(a.dal)} al ${data(a.al)}` : `dal ${data(a.dal)}`;
   const righe = l => `<div class="list">${l.map(a => `<button type="button" class="row" data-act="avviso" data-id="${esc(a.id)}"><span class="m"><span class="tit"><b>${esc(chi(a))}</b>${a.importante ? '<span class="chip red">Importante</span>' : ''}</span><span>${esc(a.testo.length > 140 ? a.testo.slice(0, 140) + '…' : a.testo)}</span><small>${esc(quandoAv(a))}</small></span><span class="s">${I.chev}</span></button>`).join('')}</div>`;
   return `${hero('Nel Barista Flow dei bar', `${num(inCorso.length)} <span>${inCorso.length === 1 ? 'avviso in corso' : 'avvisi in corso'}</span>`, 'Compaiono in «Oggi», in cima alla pagina, finché non scadono.')}
-    <div class="hd"><h2>In corso</h2><button type="button" class="btn sm pri" data-act="avviso">${I.plus}Nuovo avviso</button></div>
-    ${inCorso.length ? righe(inCorso) : '<p class="empty">Nessun avviso in corso.</p>'}
-    ${futuri.length ? `<h2>Programmati</h2>${righe(futuri)}` : ''}${finiti.length ? `<h2>Finiti</h2>${righe(finiti.slice(0, 10))}` : ''}
+    <div class="colonne${futuri.length || finiti.length ? '' : ' uno'}"><div class="col"><div class="hd"><h2>In corso</h2><button type="button" class="btn sm pri" data-act="avviso">${I.plus}Nuovo avviso</button></div>
+    ${inCorso.length ? righe(inCorso) : '<p class="empty">Nessun avviso in corso.</p>'}</div>
+    ${futuri.length || finiti.length ? `<div class="col">${futuri.length ? `<h2>Programmati</h2>${righe(futuri)}` : ''}${finiti.length ? `<h2>Finiti</h2>${righe(finiti.slice(0, 10))}` : ''}</div>` : ''}</div>
     <p class="hint" style="margin-top:14px">Promemoria e ritardi dell’abbonamento il bar li vede da solo: questi sono per tutto il resto, come una manutenzione o una novità.</p>`;
 }
 
@@ -604,7 +782,7 @@ function vistaImpostazioni() {
   const imp = k => `<button type="button" data-act="impegno" data-v="${k}" aria-pressed="${v.impegno === k}">${IMPEGNI[k]}</button>`;
   const ore = Array.from({length: 24}, (_, h) => `<option value="${h}"${c.emailOra === h ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
   return `${hero('Impostazioni', 'Il servizio', '')}
-    ${cardApp()}
+    <div class="griglia-imp" id="v-imp">${cardApp()}
     <section class="card" id="cfg-abb"><h3>Abbonamenti</h3>
       <p class="hint" style="margin-top:0">Quando un canone scade senza pagamento, il bar vede un promemoria; poi il servizio si limita da solo (niente lettura con Claude né fatture dalla posta) e infine l’app va in sola lettura. I dati restano sempre visibili ed esportabili; gli avvisi delle scadenze dei prodotti non si fermano mai.</p>
       <div class="g2"><label class="fld"><span>Promemoria, giorni prima</span><input type="text" inputmode="numeric" data-k="abb.preavviso" value="${esc(c.preavviso)}"></label>
@@ -640,7 +818,7 @@ function vistaImpostazioni() {
       <label class="fld"><span>Cambio: euro per un dollaro</span><input type="text" inputmode="decimal" data-k="cl.cambio" value="${esc(prezzo(c.cambio))}" autocomplete="off"></label>
       <p class="hint" style="margin-top:-6px">Per i margini, perché Claude costa in dollari.</p>
       <p class="err" id="cfg-err" role="alert"></p>
-      <button type="button" class="btn pri w" data-act="salva-imp">Salva</button></section>`;
+      <button type="button" class="btn pri w" data-act="salva-imp">Salva</button></section></div>`;
 }
 
 // i dispositivi con l'app della console: ognuno si collega con un codice e si scollega da qui
@@ -650,7 +828,7 @@ function cardApp() {
   const righe = ds.map(d => `<div class="row ro disp"><span class="m"><b>${esc(d.nome)}${d.id === qui ? ' (questo)' : ''}</b><span>Collegato ${esc(quando(d.creato))}${d.visto && d.visto - d.creato > 60000 ? ` · ultimo uso ${esc(quando(d.visto))}` : ''}</span></span>
       <span class="s"><button type="button" class="btn sm" data-act="scollega-disp" data-id="${esc(d.id)}">Scollega</button></span></div>`).join('');
   return `<section class="card" id="cfg-app"><h3>App sul telefono</h3>
-      <p class="hint" style="margin-top:0">La console anche come app, sul telefono e sull’iPad: apri ${link} e aggiungila alla schermata Home. Ogni dispositivo si collega una volta, con un codice di 6 cifre che chiedi da qui.</p>
+      <p class="hint" style="margin-top:0">La console anche come app, sul telefono e sull’iPad: apri ${link} e aggiungila alla schermata Home. Ogni dispositivo si collega una volta: premi qui «Collega un dispositivo» e dall’app inquadra il QR.</p>
       ${righe ? `<div class="list" style="margin:4px 0 14px">${righe}</div>` : ''}
       <button type="button" class="btn pri w" data-act="abbina-nuovo">Collega un dispositivo</button></section>`;
 }
@@ -673,11 +851,16 @@ function apri(s) { UI.sheet = s; UI.conferma = null; UI.form = null; UI.bozza = 
 function chiudi() { fermaGiro(); UI.sheet = null; UI.conferma = null; UI.form = null; UI.bozza = {}; renderSheet(); }
 function renderSheet() {
   const box = $('#sheet');
-  if (!UI.sheet) { box.hidden = true; box.classList.remove('fermo'); box.innerHTML = ''; document.body.classList.remove('lock'); return; }
+  const scelto = UI.sheet && UI.sheet.tipo === 'cliente' ? UI.sheet.codice : '';
+  document.querySelectorAll('#app .row[data-c]').forEach(r => r.classList.toggle('sel', r.dataset.c === scelto));
+  if (!UI.sheet) { box.hidden = true; box.classList.remove('fermo', 'dock'); box.innerHTML = ''; document.body.classList.remove('lock', 'dock'); return; }
   const f = FOGLI[UI.sheet.tipo](UI.sheet);
   if (!f) { chiudi(); return; }
   const prima = box.querySelector('.sh-body'), top = prima ? prima.scrollTop : 0;
   box.classList.toggle('fermo', !!prima);   // già aperto: niente animazione, cambia solo il contenuto
+  const dock = UI.sheet.tipo === 'cliente';
+  if (box.classList.contains('dock') !== dock) box.classList.remove('fermo');   // da finestra a pannello: si rifà l'entrata
+  box.classList.toggle('dock', dock); document.body.classList.toggle('dock', dock);
   box.hidden = false; document.body.classList.add('lock');
   box.innerHTML = `<div class="scrim" data-act="chiudi"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(f.titolo)}">
     <header class="sh-head"><h2>${esc(f.titolo)}</h2><button type="button" class="btn icon" data-act="chiudi" aria-label="Chiudi">${I.x}</button></header>
@@ -697,13 +880,16 @@ const FOGLI = {
     const ind = APP ? (coll() || {}).url || '' : ST.imp.indirizzo;
     if (s.fatto) return {titolo: 'Collega un dispositivo', corpo: `<div class="ok-banner">${I.check}<span>Collegato: <b>${esc(s.fatto)}</b>. Da adesso usa la console.</span></div>`,
       piede: '<button type="button" class="btn pri" data-act="abbina-fatto">Fatto</button>'};
+    const link = ind ? linkAbbina(s.codice, ind) : '', sito = ST.app ? String(ST.app).replace(/^https?:\/{2}/, '').replace(/\/$/, '') : '';
     return {titolo: 'Collega un dispositivo',
-      corpo: `<p class="muted">Nell’app sul telefono o sull’iPad scrivi questo codice. Vale ${esc(s.minuti)} minuti, una volta sola.</p>
-        <p class="codice-grande" id="ab-codice-nuovo" aria-label="Codice ${esc(s.codice.split('').join(' '))}">${esc(s.codice.slice(0, 3))}<span> </span>${esc(s.codice.slice(3))}</p>
-        <p class="hint" style="text-align:center">Scade alle ${esc(ora2(s.scade))}.</p>
-        ${ind ? `<div class="kv"><span>Indirizzo del ponte, da incollare la prima volta</span><div class="val"><span class="url">${esc(ind)}</span><button type="button" class="btn icon" data-act="copia" data-v="${esc(ind)}" aria-label="Copia l’indirizzo">${I.copy}</button></div></div>`
-          : '<p class="hint">La prima volta l’app chiede anche l’indirizzo del ponte: è quello di questa pagina, che finisce con /exec. Salvalo in «Indirizzo per i bar» e qui comparirà da copiare.</p>'}
-        ${ST.app ? `<p class="hint">L’app si apre da <a href="${esc(ST.app)}" target="_blank" rel="noopener">${esc(ST.app.replace(/^https?:\/{2}/, '').replace(/\/$/, ''))}</a>.</p>` : ''}`,
+      corpo: `${link ? `<div class="qr-box"><div class="qr" id="ab-qr">${QR.svg(link, {titolo: 'QR per collegare un dispositivo'})}</div>
+          <p class="qr-testo">Nell’app sul telefono o sull’iPad premi <b>Inquadra il QR</b> e inquadra questo.</p></div>
+        <p class="oppure"><span>oppure scrivi il codice</span></p>` : '<p class="muted">Nell’app sul telefono o sull’iPad scrivi questo codice.</p>'}
+        <p class="codice-grande${link ? ' medio' : ''}" id="ab-codice-nuovo" aria-label="Codice ${esc(s.codice.split('').join(' '))}">${esc(s.codice.slice(0, 3))}<span> </span>${esc(s.codice.slice(3))}</p>
+        <p class="hint" style="text-align:center">Vale ${esc(s.minuti)} minuti, una volta sola: scade alle ${esc(ora2(s.scade))}.</p>
+        ${ind ? `<div class="kv"><span>Indirizzo del ponte, se scrivi il codice a mano la prima volta</span><div class="val"><span class="url">${esc(ind)}</span><button type="button" class="btn icon" data-act="copia" data-v="${esc(ind)}" aria-label="Copia l’indirizzo">${I.copy}</button></div></div>`
+          : '<p class="hint">Per il QR serve l’indirizzo del ponte: è quello di questa pagina, che finisce con /exec. Salvalo in «Indirizzo per i bar» e qui comparirà il QR.</p>'}
+        ${sito ? `<p class="hint">L’app non c’è ancora? Si apre da <a href="${esc(ST.app)}" target="_blank" rel="noopener">${esc(sito)}</a>: su iPhone e iPad in Safari, poi Condividi → «Aggiungi alla schermata Home».</p>` : ''}`,
       piede: '<button type="button" class="btn pri" data-act="abbina-fatto">Fatto</button>'};
   },
   chiave: () => ({titolo: 'Chiave API di Claude',
@@ -886,18 +1072,11 @@ const AZ = {
     if (u === 'dev') { $('#ab-url-f').hidden = false; return errore('Questo è l’indirizzo di prova del ponte (finisce con /dev): usa quello che finisce con /exec.'); }
     if (!u) { $('#ab-url-f').hidden = false; return errore('Incolla l’indirizzo del ponte: comincia con https://script.google.com/macros/s/ e finisce con /exec.'); }
     if (codice.length !== 6) return errore('Il codice ha 6 cifre: lo trovi nella console, in Impostazioni → App sul telefono.');
-    el.disabled = true; el.classList.add('busy');
-    try {
-      const j = await alPonte(u, {cosa: 'abbina', codice, nome: nome || nomeDispositivo()});
-      if (!j || !('versione' in j)) throw new Error('Il ponte è di una versione di prima: aggiorna lo script su Google, poi chiedi un codice nuovo.');
-      if (!j.ok) throw new Error(j.messaggio || 'Non riesco a collegarmi al ponte.');
-      if (!salvaColl({url: u, disp: j.disp, chiave: j.chiave, nome: j.nome})) throw new Error('Questo browser non lascia salvare dati: consenti ai siti di salvare dati e riprova.');
-      $('#app').innerHTML = '<p class="load">Un attimo…</p>';
-      await fai(null, 'stato');
-      if (ST) toast('Collegato: questo dispositivo ora usa la console.');
-    } catch (e) { if (err.isConnected) errore(messaggioErrore(e)); }
-    finally { if (el.isConnected) { el.disabled = false; el.classList.remove('busy'); } }
+    await abbinaCon({codice, url: u}, nome, el);
   },
+  scansiona: () => scansiona(),
+  'scan-annulla': () => fermaScanner(),
+  'collega-safari': el => { const a = UI.link; UI.link = null; if (a) abbinaCon(a, nomeDispositivo(), el); else schermataCodice(); },
   'scollega-disp': async el => {   // primo tocco: chiede conferma sul pulsante stesso; secondo tocco: scollega
     if (!el.dataset.sicuro) {
       el.dataset.sicuro = '1'; el.classList.add('dan'); el.textContent = 'Sicuro?';
@@ -1039,6 +1218,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => { const k = e.target.dataset.k; if (k && e.target.closest('#sheet')) UI.bozza[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && SCAN.stream) { fermaScanner(); return; }
   if (e.key === 'Escape' && UI.sheet) chiudi();
   if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')) {   // Invio in un campo: come il pulsante principale del suo modulo
     const box = e.target.closest('.modulo, .card, #sheet .sh-body') || document;
@@ -1046,10 +1226,19 @@ document.addEventListener('keydown', e => {
     if (b) { e.preventDefault(); b.click(); }
   }
 });
+// un link di collegamento aperto con l'app già aperta (cambia solo il #): come all'avvio
+addEventListener('hashchange', () => {
+  const a = APP ? letturaAbbina(location.hash) : null;
+  if (!a) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (coll()) toast('Questo dispositivo è già collegato al ponte: il QR non serve.');
+  else if (IOS && !STANDALONE) schermataSafari(a);
+  else { schermataCodice(); abbinaCon(a, nomeDispositivo()); }
+});
 // tornando sulla pagina dopo un po', i numeri si aggiornano da soli
 let nascosta = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { nascosta = Date.now(); return; }
+  if (document.hidden) { nascosta = Date.now(); fermaScanner(); return; }   // uscendo dall'app la fotocamera si chiude
   if (nascosta && Date.now() - nascosta > 30000 && !UI.sheet) fai(null, 'stato');
 });
 
@@ -1060,11 +1249,17 @@ function guasto(titolo, msg, e) {
     <p class="hint">Ricarica la pagina; se si ripete, manda una foto di questa schermata.</p></div>`;
 }
 window.__parte = 2;
+const DAL_LINK = APP ? letturaAbbina(location.hash) : null;
+if (DAL_LINK) history.replaceState(null, '', location.pathname + location.search);   // il codice non resta nell'indirizzo
 try {
   if (ST) render();
   else if (ERRORE_PONTE) guasto('Il ponte ha dato un errore', ERRORE_PONTE);
+  else if (DAL_LINK && !coll()) { if (IOS && !STANDALONE) schermataSafari(DAL_LINK); else { schermataCodice(); abbinaCon(DAL_LINK, nomeDispositivo()); } }
   else if (APP && !coll()) schermataCodice();
-  else fai(null, 'stato').then(() => { if (!ST && !$('.blocco') && !$('#abbina')) $('#app').innerHTML = '<div class="blocco"><h1>Il ponte non risponde</h1><p class="muted">Ricarica la pagina fra poco.</p></div>'; });
+  else {
+    if (DAL_LINK) toast('Questo dispositivo è già collegato al ponte: il QR non serve.');
+    fai(null, 'stato').then(() => { if (!ST && !$('.blocco') && !$('#abbina')) $('#app').innerHTML = '<div class="blocco"><h1>Il ponte non risponde</h1><p class="muted">Ricarica la pagina fra poco.</p></div>'; });
+  }
 } catch (e) { guasto('La console si è fermata all’avvio', (e && e.message) || String(e), e); }
 window.__parte = 3;
 </script>

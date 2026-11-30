@@ -42,7 +42,7 @@ F.sheets.Bar.appendRow(['Bar Chiuso', 'BF-AAAA-BBBB', 'no', 200, 0, '', '']);
 F.sheets.Bar.appendRow(['Bar Nuovo', 'BF-CCCC-DDDD', '', '', 0, '', '']);
 
 let r = get({});
-check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 6 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
+check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 7 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
 r = get({codice: ' bf-7kq3-m9xt '});
 check(r.ok && r.bar === 'Bar Centrale' && r.tetto === 5 && r.rimaste === 5, `codice con spazi e minuscole: ${JSON.stringify(r)}`);
 check(get({codice: 'BF-ZZZZ-ZZZZ'}).errore === 'codice' && get({codice: 'x'}).errore === 'codice', 'codice sconosciuto o malformato');
@@ -152,7 +152,8 @@ check(pag.html && pag.title === 'Barista Flow · Claude' && /width=device-width/
 check(get({codice: 'BF-7KQ3-M9XT'}).bar === 'Bar Centrale', 'proprietario: con il codice il ponte risponde come ai bar');
 const stIn = statoPagina(pag.html);
 check(!pag.html.includes('/*STATO*/null') && stIn.bar.length === 3 && stIn.chiave.impostata && stIn.chiave.fine === 'ghij' && !pag.html.includes('sk-ant-prova'), 'la pagina porta già lo stato, con solo le ultime cifre della chiave');
-const htmlFile = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'pannello.html'), 'utf8').replace('<!--APP-->\n', '').replace(/\n$/, '');   // la testa dell'app resta fuori dallo script
+const htmlFile = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'pannello.html'), 'utf8').replace('<!--APP-->\n', '')   // la testa dell'app resta fuori dallo script
+  .replace('<!--QR-->\n', () => '<script>\n' + fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'qr.js'), 'utf8') + '</script>\n').replace(/\n$/, '');   // e il QR entra
 check(s.PANNELLO === htmlFile, 'la pagina nello script è quella di apps-script/pannello.html (build.py rilanciato)');
 let thr = ''; try { s.pannello('cancella-tutto'); } catch (x) { thr = x.message; }
 check(/sconosciuta/.test(thr), 'azione sconosciuta: errore');
