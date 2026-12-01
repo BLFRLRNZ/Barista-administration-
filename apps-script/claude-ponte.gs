@@ -44,7 +44,7 @@ var GIRI_AIUTO = 10;                                // chiamate a Claude per dom
 var MAX_AIUTO = 300000;                             // grandezza massima di una richiesta all'assistente (caratteri)
 var MAX_FATTURE = 3000;                             // controlli delle fatture al mese per bar, al massimo: non è un tetto del bar, solo una sicura
 var MAX_RICH_FATTURE = 400000;                      // grandezza massima di un controllo delle fatture (caratteri)
-var VERSIONE = 11;
+var VERSIONE = 12;
 
 var FOGLIO_BAR = 'Bar', FOGLIO_LETTURE = 'Letture', FOGLIO_PAGAMENTI = 'Pagamenti', FOGLIO_INTERVENTI = 'Interventi', FOGLIO_AVVISI = 'Avvisi';
 var TESTA_BAR = ['Bar', 'Codice', 'Servizio', 'Foto al mese', 'Foto nel mese', 'Ultima lettura', 'Note', 'Ragione sociale', 'Partita IVA',
@@ -238,7 +238,9 @@ function segnaAiuto_(b, tin, tout, esito, cosa, costo) {   // cosa: 'assistente'
 /* ---------- le fatture del bar: abbinamenti, articoli nuovi, conversioni, PDF da rileggere, riordino degli articoli ----------
    L'app manda le righe della fattura (o il testo del PDF) e l'elenco degli articoli del bar; Claude risponde con il JSON
    dello schema e il ponte lo ripulisce: gli id devono essere quelli dell'elenco, i valori quelli ammessi. La persona
-   controlla e conferma nell'app. Non conta nel tetto del bar: si conta a parte (fatt|codice) e va nel costo del mese. */
+   controlla e conferma nell'app. Non conta nel tetto del bar: si conta a parte (fatt|codice) e va nel costo del mese.
+   L'app controlla le fatture appena arrivano dalla posta, su ogni dispositivo del bar: la stessa domanda (stessa
+   fattura, stessi articoli) entro sei ore ha la risposta già data, senza chiamare Claude e senza costo. */
 var REGOLE_FATTURE = [
   'Lavori per Barista Flow, il gestionale di un bar con laboratorio. Ricevi le righe della fattura di un fornitore e l’elenco degli articoli del magazzino del bar (id, nome, unità, categoria, confezione, ultimo prezzo per unità). Rispondi solo con il JSON dello schema.',
   'Per ogni riga (i):',
@@ -292,6 +294,8 @@ function fatture_(p) {
     dati.fornitore = p.fornitore && typeof p.fornitore === 'object' ? {nome: String(p.fornitore.nome || '').slice(0, 120), piva: String(p.fornitore.piva || '').slice(0, 30)} : {};
     if (modo === 'righe') dati.righe = righe; else dati.testo = testo.map(function (x) { return String(x).slice(0, 400); });
   }
+  var memo = modo === 'riordino' ? '' : 'fz|' + b.codice + '|' + impronta_(JSON.stringify([modo, dati])), gia = memo ? cacheLeggi_(memo) : null;
+  if (gia) return merge({ok: true}, gia);
   var c = imp_(), sis = modo === 'riordino' ? REGOLE_RIORDINO : REGOLE_FATTURE + (modo === 'pdf' ? '\n' + REGOLE_PDF : '');
   var r = chiama({model: c.modello, max_tokens: 16000, system: sis, output_config: {effort: c.impegno, format: {type: 'json_schema', schema: schemaFatture_(modo)}},
     messages: [{role: 'user', content: JSON.stringify(dati)}]});
@@ -307,8 +311,12 @@ function fatture_(p) {
   var ids = {}; dati.articoli.forEach(function (a) { ids[String(a.id)] = a; });
   var out = modo === 'riordino' ? {proposte: pulisciRiordino_(d, ids)} : pulisciFatture_(d, ids, modo, righe);
   segnaFatture_(b, cosa, tin, tout, modo === 'riordino' ? 'ok · ' + out.proposte.length + ' proposte' : 'ok · ' + out.righe.length + (out.righe.length === 1 ? ' riga' : ' righe') + (modo === 'pdf' ? ' dal PDF' : ''));
+  if (memo) cacheScrivi_(memo, out);
   return merge({ok: true}, out);
 }
+// la cache di Google: sei ore al massimo, 100 KB per valore; se non c'è o non ci sta, si va avanti senza
+function cacheLeggi_(k) { try { var v = CacheService.getScriptCache().get(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function cacheScrivi_(k, v) { try { CacheService.getScriptCache().put(k, JSON.stringify(v), 21600); } catch (e) { /* troppo grande: la prossima volta si richiede */ } }
 function numF_(x) { var n = Number(x); return isFinite(n) ? n : 0; }
 function nuovoF_(n) {
   n = n && typeof n === 'object' ? n : {};

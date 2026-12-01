@@ -45,7 +45,7 @@ function driveFinto(o = {}) {
 
 function crea(src, o = {}) {
   const now = o.now || (() => Date.now()), mails = o.mails || (() => []);
-  const props = o.props || new Map(), triggers = o.triggers || [], fetches = [], codes = o.codes || {}, drive = o.drive || driveFinto();
+  const props = o.props || new Map(), triggers = o.triggers || [], fetches = [], codes = o.codes || {}, drive = o.drive || driveFinto(), cache = o.cache || new Map();
   const s = {
     Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super(now()); } static now() { return now(); } },
     queries: [],
@@ -75,6 +75,15 @@ function crea(src, o = {}) {
       deleteProperty: k => { props.delete(k); }
     })},
     LockService: {getScriptLock: () => ({waitLock() {}, releaseLock() {}})},
+    // la cache di Google: chiavi fino a 250 caratteri, valori fino a 100 KB, sei ore al massimo
+    CacheService: {getScriptCache: () => ({
+      get: k => { const x = cache.get(k); return x && x.scade > now() ? x.v : null; },
+      put: (k, v, sec = 600) => {
+        if (String(k).length > 250) throw new Error('chiave troppo lunga'); if (Buffer.byteLength(String(v)) > 100 * 1024) throw new Error('valore troppo grande');
+        cache.set(k, {v: String(v), scade: now() + Math.min(+sec || 600, 21600) * 1000});
+      },
+      remove: k => { cache.delete(k); }
+    })},
     ScriptApp: {
       getProjectTriggers: () => triggers.map(f => ({getHandlerFunction: () => f.fn, _t: f})),
       deleteTrigger: t => { const i = triggers.indexOf(t && t._t); if (i >= 0) triggers.splice(i, 1); },
@@ -92,7 +101,7 @@ function crea(src, o = {}) {
       setTitle(x) { this.title = x; return this; }, addMetaTag(n, c) { this.metas[n] = c; return this; },
       setWidth(x) { this.w = x; return this; }, setHeight(x) { this.h = x; return this; }, getContent() { return this.html; }})},
     Logger: {lines: [], log(x) { this.lines.push(String(x)); }},
-    props, triggers, fetches, codes
+    props, triggers, fetches, codes, cache
   };
   if (o.SpreadsheetApp) s.SpreadsheetApp = o.SpreadsheetApp;   // il foglio del ponte di Claude
   if (o.UrlFetchApp) s.UrlFetchApp = o.UrlFetchApp;            // risposte su misura (per esempio l'API di Claude)

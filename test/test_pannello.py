@@ -302,9 +302,10 @@ try:
         pg.click("[data-act=tab][data-v=letture]"); pg.click(".claude-seg [data-v=letture]")
 
         # ---------- Claude → Fatture: i controlli delle fatture dei bar, a parte dalle foto ----------
-        controllo = lambda c: post("/macros/s/PROVA/exec", json.dumps({"codice": c, "cosa": "fatture", "modo": "righe", "righe": [{"i": 0, "descr": "FARINA 00 SACCO 25KG", "qta": 1, "um": "PZ"}], "articoli": [{"id": "a1", "nome": "Farina 00", "unita": "kg"}]}))
+        controllo = lambda c, d: post("/macros/s/PROVA/exec", json.dumps({"codice": c, "cosa": "fatture", "modo": "righe", "righe": [{"i": 0, "descr": d, "qta": 1, "um": "PZ"}], "articoli": [{"id": "a1", "nome": "Farina 00", "unita": "kg"}]}))
         foto_prima = testo(pg, ".hero")
-        for _ in range(2): check(controllo(cP).get("ok"), "un controllo di fattura del bar passa dal ponte")
+        for d in ("FARINA 00 SACCO 25KG", "FARINA MANITOBA SACCO 10KG"): check(controllo(cP, d).get("ok"), "un controllo di fattura del bar passa dal ponte")
+        check(controllo(cP, "FARINA 00 SACCO 25KG").get("ok"), "la stessa fattura da un altro dispositivo del bar: risponde la cache, e non si conta")
         pg.click("[data-act=aggiorna]:visible"); attendi(pg)
         check(testo(pg, ".hero") == foto_prima and pg.locator("#app .list").first.locator(".row", has_text="Fattura controllata").count() == 0, "in Letture restano le foto: i controlli delle fatture no")
         pg.click(".claude-seg [data-v=fatture]")

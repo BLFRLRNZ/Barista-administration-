@@ -44,7 +44,7 @@ const richiesta = (extra = {}) => ({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', mod
 
 // GET: l'app sa che c'è il controllo delle fatture
 let r = get({codice: 'BF-7KQ3-M9XT'});
-check(r.ok && r.versione === 11 && r.fatture === true, `GET: ponte versione 11, controllo delle fatture acceso (${JSON.stringify({v: r.versione, f: r.fatture})})`);
+check(r.ok && r.versione === 12 && r.fatture === true, `GET: ponte versione 12, controllo delle fatture acceso (${JSON.stringify({v: r.versione, f: r.fatture})})`);
 check(get({codice: 'BF-AAAA-BBBB'}).fatture === false, 'GET: servizio limitato, niente controllo delle fatture');
 
 // 1. le righe di una fattura XML
@@ -110,7 +110,8 @@ check(P[1].tipo === 'modifica' && P[1].id === 'a-uova' && P[1].cambia.join() ===
 check(P[2].tipo === 'modifica' && P[2].id === 'a-panna' && P[2].cambia.join() === 'unita', 'articolo libero: l’unità si può cambiare');
 check(F.sheets.Letture.rows.at(-1)[3] === 'riordino' && F.sheets.Letture.rows.at(-1)[8] === 'ok · 3 proposte', 'nel registro: riordino, 3 proposte');
 
-// 4. no: servizio limitato, richieste malformate, la sicura del mese, Claude che sbaglia
+// 4. no: servizio limitato, richieste malformate, la sicura del mese, Claude che sbaglia (senza le risposte di prima nella cache)
+s.cache.clear();
 const n0 = api.calls.length;
 check(post(richiesta({codice: 'BF-AAAA-BBBB'})).errore === 'limitato', 'servizio limitato: niente controllo');
 check(post(richiesta({modo: 'boh'})).errore === 'richiesta' && post(richiesta({righe: []})).errore === 'richiesta' && post({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', modo: 'pdf', articoli: ARTICOLI}).errore === 'richiesta'
@@ -134,6 +135,24 @@ check(st.fatture.length >= 5 && st.fatture.every(x => x.cosa === 'fatture' || x.
 check(m && m.fatture === 6 && m.costoFatture > 0 && m.foto === 0, `pannello: il mese con controlli e costo (${JSON.stringify(m)})`);
 const lt = s.azione_('letture', {codice: 'BF-7KQ3-M9XT'});
 check(lt.fatture && lt.fatture.n === 2 && lt.letture.every(x => x.cosa !== 'fatture'), 'pannello, scheda del bar: i controlli del mese');
+
+// 6. la stessa fattura da due dispositivi del bar: entro sei ore risponde la cache, senza Claude, senza costo e senza riga nel registro
+s.cache.clear();
+api.reply = () => json({documento: {merce: true, nota: ''}, righe: [{i: 0, tipo: 'articolo', articolo: 'a-farina00', nuovo: null, fattore: 25, lotto: '', scadenza: '', nota: '', sicuro: true}]});
+const c0 = api.calls.length, u0 = JSON.parse(s.props.get('fatt|BF-7KQ3-M9XT')).n, l0 = F.sheets.Letture.rows.length;
+const r1 = post(richiesta({righe: [RIGHE[0]]})), r2 = post(richiesta({righe: [RIGHE[0]]}));
+check(r1.ok && r1.righe.length === 1 && JSON.stringify(r2) === JSON.stringify(r1) && api.calls.length === c0 + 1 && JSON.parse(s.props.get('fatt|BF-7KQ3-M9XT')).n === u0 + 1 && F.sheets.Letture.rows.length === l0 + 1,
+      `stessa fattura e stessi articoli: la seconda volta la cache, senza Claude né costo (${api.calls.length - c0} chiamate)`);
+post(richiesta({righe: [RIGHE[0]], articoli: ARTICOLI.map(a => a.id === 'a-farina00' ? {...a, prezzo: 0.81} : a)}));
+check(api.calls.length === c0 + 2, 'cambia l’ultimo prezzo di un articolo: è un’altra domanda, si chiede a Claude');
+post({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', modo: 'riordino', articoli: ARTICOLI}); post({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', modo: 'riordino', articoli: ARTICOLI});
+check(api.calls.length === c0 + 4, 'il riordino non usa la cache');
+api.reply = () => ({code: 529, body: {type: 'error', error: {type: 'overloaded_error', message: 'Overloaded'}}});
+const x1 = post(richiesta({righe: [RIGHE[1]]}));
+api.reply = () => json({documento: {merce: true, nota: ''}, righe: []});
+check(x1.errore === 'occupato' && post(richiesta({righe: [RIGHE[1]]})).ok && api.calls.length >= c0 + 6, 'un errore non resta in cache: si riprova davvero');
+const c1 = api.calls.length; now += 7 * 3600e3;
+check(post(richiesta({righe: [RIGHE[0]]})).ok && api.calls.length === c1 + 1, 'dopo sei ore la cache è scaduta: si chiede di nuovo');
 
 console.log(fails ? `\n${fails} controlli falliti` : '\nControllo delle fatture nel ponte: tutto a posto');
 process.exit(fails ? 1 : 0);
