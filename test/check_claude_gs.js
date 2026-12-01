@@ -55,7 +55,7 @@ F.sheets.Bar.appendRow(['Bar Chiuso', 'BF-AAAA-BBBB', 'no', 200, 0, '', '']);
 F.sheets.Bar.appendRow(['Bar Nuovo', 'BF-CCCC-DDDD', '', '', 0, '', '']);
 
 let r = get({});
-check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 10 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
+check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 11 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
 r = get({codice: ' bf-7kq3-m9xt '});
 check(r.ok && r.bar === 'Bar Centrale' && r.tetto === 5 && r.rimaste === 5, `codice con spazi e minuscole: ${JSON.stringify(r)}`);
 check(get({codice: 'BF-ZZZZ-ZZZZ'}).errore === 'codice' && get({codice: 'x'}).errore === 'codice', 'codice sconosciuto o malformato');
@@ -241,7 +241,7 @@ const nBar = () => F.sheets.Bar.rows.length - 1, riga = c => F.sheets.Bar.rows.f
 check(!s.pannello('aggiungi', {nome: '  '}).ok && !s.pannello('aggiungi', {nome: 'X', tetto: 'tanti'}).ok && nBar() === 3, 'nuovo bar: serve il nome, e il tetto è un numero');
 rr = s.pannello('aggiungi', {nome: '  Caffè   Roma ', note: 'Sig. Rossi'});
 const cR = rr.codice, rigaR = F.sheets.Bar.rows.at(-1);
-check(rr.ok && /^BF-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(cR) && rigaR[0] === 'Caffè Roma' && rigaR[1] === cR && rigaR[2] === 'automatico' && rigaR[3] === '' && rigaR[6] === 'Sig. Rossi' && rigaR.length === 17, `nuovo bar nel foglio: ${JSON.stringify(rigaR)}`);
+check(rr.ok && /^BF-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(cR) && rigaR[0] === 'Caffè Roma' && rigaR[1] === cR && rigaR[2] === 'automatico' && rigaR[3] === '' && rigaR[6] === 'Sig. Rossi' && rigaR.length === 18 && rigaR[17] === 'no', `nuovo bar nel foglio, senza assistente se non si sceglie: ${JSON.stringify(rigaR)}`);
 check(rr.stato.bar.some(b => b.codice === cR && b.usate === 0 && b.tetto === null) && get({codice: cR}).tetto === 150, 'il codice nuovo vale subito, con il tetto predefinito');
 rr = s.pannello('aggiungi', {nome: '=SOMMA(1;2)', tetto: '40'});
 check(F.sheets.Bar.rows.at(-1)[0] === "'=SOMMA(1;2)" && F.sheets.Bar.rows.at(-1)[3] === 40, 'un nome che comincia con = resta testo, non diventa una formula');

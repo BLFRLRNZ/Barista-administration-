@@ -26,7 +26,8 @@ var MODELLO = 'claude-haiku-5-5';
 var IMPEGNO = 'low';                                // effort di Claude: low, medium o high
 var PREZZO_ENTRATA = 0.10, PREZZO_USCITA = 0.50;    // dollari per milione di token (richieste fino a 100.000 token)
 var TETTO = 200;                                    // foto al mese per bar, se nella sua riga non ne scrivi altre
-var TETTO_AIUTO = 100;                              // domande all'assistente al mese per bar
+var TETTO_AIUTO = 100;                              // richieste all'assistente al mese, per i bar con l'assistente nel piano
+var TETTO_SOLO_AIUTO = 30;                          // domande alla chat Aiuto al mese, per i bar senza l'assistente
 var PREAVVISO = 7;                                  // giorni prima della scadenza in cui il bar vede il promemoria
 var LIMITA_DOPO = 10;                               // giorni di ritardo dopo i quali il servizio si limita da solo (0: mai)
 var SOSPENDI_DOPO = 30;                             // giorni di ritardo dopo i quali l'app va in sola lettura (0: mai)
@@ -39,28 +40,28 @@ var MAX_BASE64 = 6 * 1024 * 1024;                   // grandezza massima di una 
 var FUSO = 'Europe/Rome';
 var ABBINA_MINUTI = 10, ABBINA_ERRORI = 5;          // il codice per collegare l'app: quanti minuti vale, quanti tentativi sbagliati
 var MAX_DISPOSITIVI = 12;                           // dispositivi collegati all'app: oltre, il meno usato lascia il posto
-var GIRI_AIUTO = 6;                                 // chiamate a Claude per domanda, al massimo: ogni strumento usato è un giro
+var GIRI_AIUTO = 10;                                // chiamate a Claude per domanda, al massimo: ogni strumento usato è un giro
 var MAX_AIUTO = 300000;                             // grandezza massima di una richiesta all'assistente (caratteri)
 var MAX_FATTURE = 3000;                             // controlli delle fatture al mese per bar, al massimo: non è un tetto del bar, solo una sicura
 var MAX_RICH_FATTURE = 400000;                      // grandezza massima di un controllo delle fatture (caratteri)
-var VERSIONE = 10;
+var VERSIONE = 11;
 
 var FOGLIO_BAR = 'Bar', FOGLIO_LETTURE = 'Letture', FOGLIO_PAGAMENTI = 'Pagamenti', FOGLIO_INTERVENTI = 'Interventi', FOGLIO_AVVISI = 'Avvisi';
 var TESTA_BAR = ['Bar', 'Codice', 'Servizio', 'Foto al mese', 'Foto nel mese', 'Ultima lettura', 'Note', 'Ragione sociale', 'Partita IVA',
-  'Referente', 'Telefono', 'Email', 'Indirizzo', 'Piano', 'Canone (€)', 'Inizio', 'Gratis fino al'];
+  'Referente', 'Telefono', 'Email', 'Indirizzo', 'Piano', 'Canone (€)', 'Inizio', 'Gratis fino al', 'Assistente'];
 var TESTA_LETTURE = ['Data e ora', 'Bar', 'Codice', 'Cosa', 'Foto', 'Token in entrata', 'Token in uscita', 'Costo stimato ($)', 'Esito'];
 var TESTA_PAGAMENTI = ['ID', 'Data', 'Codice', 'Bar', 'Importo (€)', 'Metodo', 'Copre fino al', 'Note'];
 var TESTA_INTERVENTI = ['ID', 'Data', 'Codice', 'Bar', 'Descrizione', 'Importo (€)', 'Stato', 'Note'];
 var TESTA_AVVISI = ['ID', 'Testo', 'A chi', 'Dal', 'Al', 'Importante', 'Creato'];
 var COL = {nome: 0, codice: 1, servizio: 2, tetto: 3, foto: 4, ultima: 5, note: 6, ragione: 7, piva: 8, referente: 9, telefono: 10, email: 11,
-  indirizzo: 12, piano: 13, canone: 14, inizio: 15, prova: 16};
+  indirizzo: 12, piano: 13, canone: 14, inizio: 15, prova: 16, assistente: 17};
 var PIANI = {mensile: 1, trimestrale: 3, semestrale: 6, annuale: 12};   // mesi coperti da un canone
 var MODI = ['automatico', 'attivo', 'limitato', 'sospeso'];
 var METODI = ['bonifico', 'contanti', 'carta', 'altro'];
 var STATI_INTERVENTO = ['da fatturare', 'fatturato', 'pagato'];
 var ALLERGENI = ['glutine', 'crostacei', 'uova', 'pesce', 'arachidi', 'soia', 'latte', 'frutta_guscio', 'sedano', 'senape', 'sesamo', 'solfiti', 'lupini', 'molluschi'];
 var CAMPI_DUBBI = ['prodotto', 'ean', 'lotto', 'scadenza', 'confezionamento', 'quantita', 'ingredienti', 'allergeni'];
-var PREDEFINITE = {modello: MODELLO, impegno: IMPEGNO, prezzoEntrata: PREZZO_ENTRATA, prezzoUscita: PREZZO_USCITA, tetto: TETTO, tettoAiuto: TETTO_AIUTO, indirizzo: '',
+var PREDEFINITE = {modello: MODELLO, impegno: IMPEGNO, prezzoEntrata: PREZZO_ENTRATA, prezzoUscita: PREZZO_USCITA, tetto: TETTO, tettoAiuto: TETTO_AIUTO, tettoSoloAiuto: TETTO_SOLO_AIUTO, indirizzo: '',
   preavviso: PREAVVISO, limitaDopo: LIMITA_DOPO, sospendiDopo: SOSPENDI_DOPO, contatto: '', cambio: CAMBIO,
   emailAttiva: false, emailOra: ORA_EMAIL, email: '', emailSempre: false};
 
@@ -76,7 +77,8 @@ function apriPannello() {
 // GET ?codice=…&app=… (dall'app del bar): abbonamento, avvisi e foto rimaste; il ponte segna quando il bar si è fatto vivo.
 // GET senza codice: al proprietario del ponte, entrato con il suo account Google, il pannello; agli altri solo che il ponte c'è.
 // POST (testo JSON): {codice, cosa: 'lotto' | 'articolo', foto: [{tipo, dati}], articolo, fornitore} legge l'etichetta;
-// {codice, cosa: 'assistente', sistema, strumenti, messaggi, domanda} è un giro dell'assistente.
+// {codice, cosa: 'assistente', sistema, strumenti, messaggi, domanda} è un giro dell'assistente; con modo: 'aiuto' (senza
+// strumenti) è una domanda alla chat Aiuto, l'unica per i bar che non hanno l'assistente nel piano.
 // {codice, cosa: 'fatture', modo: 'righe' | 'pdf' | 'riordino', ...} controlla una fattura o propone come riordinare gli articoli.
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -84,11 +86,13 @@ function doGet(e) {
     var b = trovaBar(p.codice);
     if (b.errore) return json({ok: false, errore: b.errore});
     visto_(b.codice, p.app);
-    var ta = tettoAiuto_();
+    // l'assistente (dati e azioni) per i bar che lo hanno nel piano; agli altri la chat Aiuto, su come si usa l'app
+    var att = b.abb.stato === 'attivo', ta = tettoAiuto_(), ts = tettoSoloAiuto_(), n = usoAiuto_(b.codice).n;
     return json({ok: true, bar: b.nome, tetto: b.tetto, usate: b.usate, rimaste: Math.max(0, b.tetto - b.usate), versione: VERSIONE,
-      lettura: b.abb.stato === 'attivo', servizio: perIlBar_(b.abb), avvisi: avvisiPer_(b.codice), contatto: imp_().contatto,
-      assistente: b.abb.stato === 'attivo' && ta > 0, assistenteTetto: ta, assistenteRimaste: Math.max(0, ta - usoAiuto_(b.codice).n),
-      fatture: b.abb.stato === 'attivo'});
+      lettura: att, servizio: perIlBar_(b.abb), avvisi: avvisiPer_(b.codice), contatto: imp_().contatto,
+      assistente: att && b.assistente && ta > 0, assistenteTetto: ta, assistenteRimaste: Math.max(0, ta - n),
+      aiuto: att && !b.assistente && ts > 0, aiutoTetto: ts, aiutoRimaste: Math.max(0, ts - n),
+      fatture: att});
   }
   if (proprietario_()) return paginaPannello_();
   return json({ok: true, servizio: 'barista-flow-claude', versione: VERSIONE,
@@ -139,39 +143,67 @@ function merge(a, b) { for (var k in b) a[k] = b[k]; return a; }
    conta le domande del mese (domanda: true quando la persona scrive, non quando l'app risponde a uno strumento) e
    segna ogni giro nel foglio «Letture», con il costo, che si somma a quello del bar nel mese. */
 var REGOLE_AIUTO = 'Sei l’assistente di Barista Flow, il gestionale di un bar con laboratorio: produzione e lotti, schede tecniche, magazzino, ' +
-  'acquisti e fatture, prezzi, HACCP. Parli con chi lavora nel bar, dentro l’app. Rispondi in italiano, breve e chiaro: si legge sul telefono.\n' +
+  'acquisti e fatture, prezzi, HACCP. Parli con chi lavora nel bar, dentro l’app, anche a voce. Rispondi in italiano, breve e chiaro: si legge ' +
+  'sul telefono e a volte si ascolta.\n' +
   'Aiuti solo con l’app e con il lavoro del bar (produzione, magazzino, acquisti, conservazione, allergeni, etichette, HACCP). Per tutto il resto ' +
   'rispondi con gentilezza che puoi aiutare solo con queste cose.\n' +
-  'Per i dati del bar usa gli strumenti dell’app: non inventare mai numeri, lotti, date, prezzi o nomi. Per registrare qualcosa usa gli strumenti ' +
-  'che preparano il modulo: l’app lo apre compilato, la persona controlla e salva; non dire mai che hai già registrato o salvato.\n' +
+  'Per i dati del bar usa gli strumenti dell’app: non inventare mai numeri, lotti, date, prezzi o nomi. Gli strumenti che cambiano i dati ' +
+  'preparano un riepilogo: la persona lo conferma con un tocco (o dicendo «sì»), e solo allora l’app lo applica. Non dire mai che hai già ' +
+  'registrato, cambiato o eliminato qualcosa: di’ cosa farai e chiedi conferma.\n' +
   'Su regole sanitarie e di legge dai indicazioni generali e consiglia di sentire il consulente HACCP o l’ASL per i casi concreti. Se non sai, ' +
   'o l’app non lo fa, dillo e suggerisci «Chiama l’assistenza» in Impostazioni → Aiuto.';
+// la chat Aiuto dei bar senza l'assistente: solo come si usa l'app, niente dati del bar e niente azioni
+var REGOLE_SOLO_AIUTO = 'Sei la chat Aiuto di Barista Flow, il gestionale di un bar con laboratorio. Rispondi solo su come si usa l’app, con ' +
+  'la guida che segue: dove si trova una funzione, come si fa una cosa, passo per passo. Rispondi in italiano, breve e chiaro: si legge sul telefono.\n' +
+  'Non vedi i dati del bar e non puoi registrare o cambiare niente: se te lo chiedono, spiega dove farlo nell’app. Non inventare funzioni che ' +
+  'la guida non descrive. Per tutto quello che non riguarda l’app rispondi con gentilezza che puoi aiutare solo con Barista Flow. Se non sai, ' +
+  'suggerisci «Chiama l’assistenza» in Impostazioni → Aiuto.';
 var BLOCCHI_AIUTO = ['text', 'tool_use', 'tool_result'];
 function assistente_(p) {
   var b = trovaBar(p.codice);
   if (b.errore) return {ok: false, errore: b.errore};
   if (b.abb.stato !== 'attivo') return {ok: false, errore: b.abb.stato};   // limitato o sospeso: come la lettura
   var msg = Array.isArray(p.messaggi) ? p.messaggi : [], tools = Array.isArray(p.strumenti) ? p.strumenti : [], sis = typeof p.sistema === 'string' ? p.sistema : '';
-  if (!messaggiOk_(msg) || tools.length > 40 || !tools.every(strumentoOk_) || sis.length > 80000
+  var soloAiuto = p.modo === 'aiuto';
+  if (!b.assistente && !soloAiuto) return {ok: false, errore: 'piano'};   // senza l'assistente nel piano: solo la chat Aiuto
+  if (!messaggiOk_(msg) || tools.length > 40 || (soloAiuto && tools.length) || !tools.every(strumentoOk_) || sis.length > 80000
     || JSON.stringify(msg).length + JSON.stringify(tools).length + sis.length > MAX_AIUTO) return {ok: false, errore: 'richiesta'};
-  var c = imp_(), tetto = tettoAiuto_(), u = usoAiuto_(b.codice), domanda = p.domanda === true;
+  var c = imp_(), tetto = b.assistente ? tettoAiuto_() : tettoSoloAiuto_(), u = usoAiuto_(b.codice), domanda = p.domanda === true;
   if ((domanda && u.n >= tetto) || u.chiamate >= tetto * GIRI_AIUTO) return {ok: false, errore: 'tetto', tetto: tetto, rimaste: Math.max(0, tetto - u.n)};
-  var body = {model: c.modello, max_tokens: 1500, system: [{type: 'text', text: REGOLE_AIUTO}].concat(sis ? [{type: 'text', text: sis}] : []),
-    messages: msg, output_config: {effort: c.impegno}};
+  // la cache dei prompt: strumenti, regole e guida sono uguali a ogni giro, e la conversazione cresce solo in fondo.
+  // Il segno va sull'ultimo blocco delle istruzioni e sull'ultimo messaggio: il giro dopo rilegge tutto dalla cache.
+  var sistema = [{type: 'text', text: soloAiuto ? REGOLE_SOLO_AIUTO : REGOLE_AIUTO}].concat(sis ? [{type: 'text', text: sis}] : []);
+  sistema[sistema.length - 1].cache_control = {type: 'ephemeral'};
+  var body = {model: c.modello, max_tokens: soloAiuto ? 1000 : 3000, system: sistema, messages: conCache_(msg), output_config: {effort: c.impegno}};
   if (tools.length) body.tools = tools;
+  var cosa = soloAiuto ? 'aiuto' : 'assistente';
   var r = chiama(body);
-  if (!r.ok) { segnaAiuto_(b, 0, 0, r.errore + (r.messaggio ? ' · ' + r.messaggio : '')); return {ok: false, errore: r.errore}; }
+  if (!r.ok) { segnaAiuto_(b, 0, 0, r.errore + (r.messaggio ? ' · ' + r.messaggio : ''), cosa); return {ok: false, errore: r.errore}; }
   var j = r.j, us = j.usage || {}, tin = (us.input_tokens || 0) + (us.cache_creation_input_tokens || 0) + (us.cache_read_input_tokens || 0), tout = us.output_tokens || 0;
-  var n = contaAiuto_(b, domanda, costo_(tin, tout)), resto = {tetto: tetto, rimaste: Math.max(0, tetto - n)};
-  var cont = (j.content || []).filter(function (x) { return x && (x.type === 'text' || x.type === 'tool_use'); }).map(function (x) {
+  var co = costoUso_(us), n = contaAiuto_(b, domanda, co), resto = {tetto: tetto, rimaste: Math.max(0, tetto - n)};
+  var cont = (j.content || []).filter(function (x) { return x && (x.type === 'text' || (x.type === 'tool_use' && !soloAiuto)); }).map(function (x) {
     return x.type === 'text' ? {type: 'text', text: String(x.text || '')} : {type: 'tool_use', id: String(x.id || ''), name: String(x.name || ''), input: x.input && typeof x.input === 'object' ? x.input : {}};
   });
   var fine = String(j.stop_reason || '');
-  segnaAiuto_(b, tin, tout, fine === 'refusal' ? 'rifiuto' : fine === 'max_tokens' ? 'risposta troncata' : fine === 'tool_use' ? 'ok · strumenti: ' + cont.filter(function (x) { return x.type === 'tool_use'; }).map(function (x) { return x.name; }).join(', ') : 'ok');
+  segnaAiuto_(b, tin, tout, fine === 'refusal' ? 'rifiuto' : fine === 'max_tokens' ? 'risposta troncata' : fine === 'tool_use' ? 'ok · strumenti: ' + cont.filter(function (x) { return x.type === 'tool_use'; }).map(function (x) { return x.name; }).join(', ') : 'ok', cosa, co);
   if (fine === 'refusal') return merge({ok: false, errore: 'rifiuto'}, resto);
   return merge({ok: true, contenuto: cont, fine: fine}, resto);
 }
+// l'ultimo messaggio con il segno della cache: una copia, la conversazione dell'app resta com'è
+function conCache_(msg) {
+  var m = JSON.parse(JSON.stringify(msg)), u = m[m.length - 1];
+  if (typeof u.content === 'string') u.content = [{type: 'text', text: u.content}];
+  u.content[u.content.length - 1].cache_control = {type: 'ephemeral'};
+  return m;
+}
+// il costo con la cache: scriverla costa 1,25 volte l'entrata, rileggerla 0,1 (0,05 per Opus e Sonnet 5.5, 0,025 per Fable e Mythos 5)
+function costoUso_(us) {
+  var c = imp_(), m = String(c.modello), rilettura = /fable-5|mythos-5/.test(m) ? 0.025 : /(opus|sonnet)-5-5/.test(m) ? 0.05 : 0.1;
+  var tin = (us.input_tokens || 0) + (us.cache_creation_input_tokens || 0) * 1.25 + (us.cache_read_input_tokens || 0) * rilettura;
+  return Math.round((tin * c.prezzoEntrata + (us.output_tokens || 0) * c.prezzoUscita) / 1e6 * 1e5) / 1e5;
+}
 function tettoAiuto_() { var t = Number(imp_().tettoAiuto); return t >= 0 && t === Math.floor(t) ? t : TETTO_AIUTO; }   // 0: assistente spento
+function tettoSoloAiuto_() { var t = Number(imp_().tettoSoloAiuto); return t >= 0 && t === Math.floor(t) ? t : TETTO_SOLO_AIUTO; }   // 0: chat Aiuto spenta
 function messaggiOk_(m) {   // la conversazione come la vuole Claude: si alternano persona e assistente, solo testo e strumenti
   if (!m.length || m.length > 80 || m[0].role !== 'user') return false;
   return m.every(function (x, i) {
@@ -199,8 +231,8 @@ function contaAiuto_(b, domanda, costo) {   // come conta(): il costo va anche n
     return u.n;
   } finally { lock.releaseLock(); }
 }
-function segnaAiuto_(b, tin, tout, esito) {
-  foglio(FOGLIO_LETTURE, TESTA_LETTURE).appendRow([new Date(), cella_(b.nome), b.codice, 'assistente', 0, tin, tout, costo_(tin, tout), cella_(String(esito).slice(0, 300))]);
+function segnaAiuto_(b, tin, tout, esito, cosa, costo) {   // cosa: 'assistente' o 'aiuto'; costo: già calcolato con la cache
+  foglio(FOGLIO_LETTURE, TESTA_LETTURE).appendRow([new Date(), cella_(b.nome), b.codice, cosa || 'assistente', 0, tin, tout, costo != null ? costo : costo_(tin, tout), cella_(String(esito).slice(0, 300))]);
 }
 
 /* ---------- le fatture del bar: abbinamenti, articoli nuovi, conversioni, PDF da rileggere, riordino degli articoli ----------
@@ -464,8 +496,10 @@ function barDaRiga_(r, i) {
   return {riga: i + 1, nome: s('nome'), codice: s('codice').toUpperCase(), modo: modo_(g('servizio')), tetto: t > 0 ? Math.floor(t) : null,
     ultima: u && typeof u.getTime === 'function' ? u.getTime() : null, note: s('note'),
     ragione: s('ragione'), piva: s('piva'), referente: s('referente'), telefono: s('telefono'), email: s('email'), indirizzo: s('indirizzo'),
-    piano: PIANI[piano] ? piano : '', canone: canone > 0 ? canone : 0, inizio: iso_(g('inizio')), prova: iso_(g('prova'))};
+    piano: PIANI[piano] ? piano : '', canone: canone > 0 ? canone : 0, inizio: iso_(g('inizio')), prova: iso_(g('prova')), assistente: assistenteSi_(g('assistente'))};
 }
+// la colonna «Assistente»: «no» per i bar con il solo gestionale; vuota nei bar di prima, che l'assistente l'avevano già
+function assistenteSi_(x) { return !/^(no|n|0|falso|false|senza)$/.test(String(x == null ? '' : x).trim().toLowerCase()) && x !== false; }
 function modo_(x) {   // la scelta a mano della colonna «Servizio»; il «sì» dei bar di prima vuol dire automatico
   var s = String(x == null ? '' : x).trim().toLowerCase();
   if (x === false || /^(no|n|0|falso|false|sospeso)$/.test(s)) return 'sospeso';
@@ -653,7 +687,7 @@ function stato_() {
       delete b.riga; return b;
     }),
     pagamenti: pag.map(senzaRiga_), interventi: interventi_().map(senzaRiga_), avvisi: avvisi_().map(senzaRiga_),
-    mesi: mesi_(pr), letture: ultimeLetture_('', 30, 'foto'), domande: ultimeLetture_('', 30, 'assistente'), fatture: ultimeLetture_('', 30, 'fatture'), tettoAiuto: tettoAiuto_(), riepilogo: orologio_() ? 'attivo' : '',
+    mesi: mesi_(pr), letture: ultimeLetture_('', 30, 'foto'), domande: ultimeLetture_('', 30, 'assistente'), fatture: ultimeLetture_('', 30, 'fatture'), tettoAiuto: tettoAiuto_(), tettoSoloAiuto: tettoSoloAiuto_(), riepilogo: orologio_() ? 'attivo' : '',
     app: APP, dispositivi: elencoDispositivi_(pr)
   };
 }
@@ -693,7 +727,8 @@ function salvaImpostazioni_(d) {
   if (d.prezzoUscita != null) x.prezzoUscita = numero_(d.prezzoUscita);
   if (!(x.prezzoEntrata >= 0 && x.prezzoEntrata <= 1000 && x.prezzoUscita >= 0 && x.prezzoUscita <= 1000)) return no_('I prezzi sono dollari per milione di token: numeri fra 0 e 1000.');
   if (d.tetto != null) { x.tetto = String(d.tetto).trim() === '' ? TETTO : intero(d.tetto, 1, 100000); if (x.tetto === null) return no_('Le foto al mese sono un numero intero fra 1 e 100.000.'); }
-  if (d.tettoAiuto != null) { x.tettoAiuto = String(d.tettoAiuto).trim() === '' ? TETTO_AIUTO : intero(d.tettoAiuto, 0, 100000); if (x.tettoAiuto === null) return no_('Le domande all’assistente sono un numero intero fra 0 e 100.000 (0: assistente spento).'); }
+  if (d.tettoAiuto != null) { x.tettoAiuto = String(d.tettoAiuto).trim() === '' ? TETTO_AIUTO : intero(d.tettoAiuto, 0, 100000); if (x.tettoAiuto === null) return no_('Le richieste all’assistente sono un numero intero fra 0 e 100.000 (0: assistente spento).'); }
+  if (d.tettoSoloAiuto != null) { x.tettoSoloAiuto = String(d.tettoSoloAiuto).trim() === '' ? TETTO_SOLO_AIUTO : intero(d.tettoSoloAiuto, 0, 100000); if (x.tettoSoloAiuto === null) return no_('Le domande alla chat Aiuto sono un numero intero fra 0 e 100.000 (0: chat Aiuto spenta).'); }
   if (d.indirizzo != null) { var ind = indirizzo_(d.indirizzo); if (ind.errore) return no_(ind.errore); x.indirizzo = ind.url; }
   if (d.preavviso != null) { x.preavviso = intero(d.preavviso, 0, 60); if (x.preavviso === null) return no_('Il preavviso è un numero di giorni fra 0 e 60.'); }
   if (d.limitaDopo != null) { x.limitaDopo = intero(d.limitaDopo, 0, 365); if (x.limitaDopo === null) return no_('Dopo quanti giorni limitare: un numero fra 0 e 365 (0: mai).'); }
@@ -735,7 +770,8 @@ function datiCliente_(d, nuovo) {   // i campi del cliente controllati; {errore}
   var x = {nome: testo_(d.nome, 80), note: testo_(d.note, 300), tetto: tettoBar_(d.tetto), ragione: testo_(d.ragione, 120),
     piva: testo_(d.piva, 20).replace(/\s/g, '').toUpperCase(), referente: testo_(d.referente, 80), telefono: testo_(d.telefono, 30),
     email: testo_(d.email, 120).toLowerCase(), indirizzo: testo_(d.indirizzo, 200), piano: testo_(d.piano, 20).toLowerCase(),
-    canone: String(d.canone == null ? '' : d.canone).trim() === '' ? 0 : euro_(d.canone), inizio: dataData_(d.inizio), prova: dataData_(d.prova)};
+    canone: String(d.canone == null ? '' : d.canone).trim() === '' ? 0 : euro_(d.canone), inizio: dataData_(d.inizio), prova: dataData_(d.prova),
+    assistente: d.assistente === true || /^(s[iì]|true)$/i.test(String(d.assistente == null ? '' : d.assistente))};
   if (!x.nome) return {errore: nuovo ? 'Scrivi il nome del bar.' : 'Il nome del bar non può restare vuoto.'};
   if (x.tetto === null) return {errore: 'Foto al mese: un numero intero fra 1 e 100.000, oppure vuoto per il predefinito.'};
   if (x.piva && !/^[A-Z0-9]{8,20}$/.test(x.piva)) return {errore: 'La partita IVA (o il codice fiscale) ha solo lettere e cifre.'};
@@ -758,9 +794,9 @@ function aggiungiBar_(d) {
     return {ok: true, codice: cod, stato: stato_()};
   });
 }
-function campiCliente_(x) {   // le colonne dalla 7 (Note) alla 17 (Gratis fino al)
+function campiCliente_(x) {   // le colonne dalla 7 (Note) alla 18 (Assistente)
   return [cella_(x.note), cella_(x.ragione), testo1_(x.piva), cella_(x.referente), testo1_(x.telefono), cella_(x.email), cella_(x.indirizzo),
-    x.piano, x.canone || '', testo1_(x.inizio), testo1_(x.prova)];
+    x.piano, x.canone || '', testo1_(x.inizio), testo1_(x.prova), x.assistente ? 'sì' : 'no'];
 }
 function salvaCliente_(d) {
   var c = codiceValido_(d.codice), x = datiCliente_(d, false);
@@ -769,7 +805,7 @@ function salvaCliente_(d) {
     var r = rigaBar_(c); if (!r) return sparito_();
     r.sh.getRange(r.riga, 1, 1, 1).setValues([[cella_(x.nome)]]);
     r.sh.getRange(r.riga, 4, 1, 1).setValues([[x.tetto]]);
-    r.sh.getRange(r.riga, 7, 1, 11).setValues([campiCliente_(x)]);
+    r.sh.getRange(r.riga, 7, 1, 12).setValues([campiCliente_(x)]);
     return {ok: true, stato: stato_()};
   });
 }
@@ -926,7 +962,7 @@ function ultimeLetture_(codice, n, solo) {   // codice: solo quel bar, comprese 
   for (var i = v.length - 1; i >= 0 && r.length < n; i--) {
     var x = v[i];
     if (codice && codici.indexOf(String(x[2] || '').trim().toUpperCase()) < 0) continue;
-    var tipo = String(x[3] || ''), di = tipo === 'assistente' ? 'assistente' : tipo === 'fatture' || tipo === 'riordino' ? 'fatture' : 'foto';
+    var tipo = String(x[3] || ''), di = tipo === 'assistente' || tipo === 'aiuto' ? 'assistente' : tipo === 'fatture' || tipo === 'riordino' ? 'fatture' : 'foto';
     if (solo && solo !== di) continue;
     r.push({t: x[0] && typeof x[0].getTime === 'function' ? x[0].getTime() : null, bar: String(x[1] || ''), codice: String(x[2] || ''), cosa: String(x[3] || ''),
       foto: Number(x[4]) || 0, tin: Number(x[5]) || 0, tout: Number(x[6]) || 0, costo: Number(x[7]) || 0, esito: String(x[8] || '')});
@@ -2260,7 +2296,7 @@ var PANNELLO = [
 "  r.righe = r.righe.filter(Boolean);",
 "  return r;",
 "}",
-"const pianoTesto = b => b.piano ? `${PIANI[b.piano][0]} · ${euro(b.canone)}` : 'Senza abbonamento';",
+"const pianoTesto = b => (b.piano ? `${PIANI[b.piano][0]} · ${euro(b.canone)}` : 'Senza abbonamento') + (b.assistente ? ' · con assistente' : '');",
 "const daSeguire = () => ST.bar.filter(b => abb(b).seguire);",
 "",
 "/* ---------- la pagina ---------- */",
@@ -2370,8 +2406,8 @@ var PANNELLO = [
 "  return {cls, lbl, det: i >= 0 ? e.slice(i + 3) : '', ok: k === 'ok'};",
 "}",
 "function righeLetture(L, conBar) {",
-"  return `<div class=\"list\">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente', fz = x.cosa === 'fatture' || x.cosa === 'riordino', cosa = x.cosa === 'riordino' ? 'Riordino degli articoli' : fz ? 'Fattura controllata' : x.cosa; return `<div class=\"row ro\">",
-"    <span class=\"m\"><b>${esc(conBar ? x.bar || x.codice : ass ? 'Assistente' : cosa)}</b><span>${ass ? (conBar ? 'Assistente' : 'Un giro') : fz ? (conBar ? esc(cosa) : 'Con Claude') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>",
+"  return `<div class=\"list\">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente' || x.cosa === 'aiuto', aiu = x.cosa === 'aiuto', fz = x.cosa === 'fatture' || x.cosa === 'riordino', cosa = x.cosa === 'riordino' ? 'Riordino degli articoli' : fz ? 'Fattura controllata' : x.cosa; return `<div class=\"row ro\">",
+"    <span class=\"m\"><b>${esc(conBar ? x.bar || x.codice : ass ? (aiu ? 'Chat Aiuto' : 'Assistente') : cosa)}</b><span>${ass ? (conBar ? (aiu ? 'Chat Aiuto' : 'Assistente') : 'Un giro') : fz ? (conBar ? esc(cosa) : 'Con Claude') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>",
 "    <span class=\"s\"><span class=\"t\">${esc(quando(x.t))}</span><span class=\"chip ${e.cls}\">${esc((ass || fz) && e.ok ? (ass ? 'Risposta' : 'Fatto') : e.lbl)}</span></span></div>`; }).join('')}</div>`;",
 "}",
 "/* Claude: le letture delle etichette, l'assistente e le fatture dei bar, divise con i pulsanti in alto */",
@@ -2390,14 +2426,16 @@ var PANNELLO = [
 "    <p class=\"hint\" style=\"margin-top:14px\">Le fatture non si salvano qui: nel foglio «Letture» restano solo il bar, quante righe, i token e il costo stimato.</p>`;",
 "}",
 "function vistaAssistente() {",
-"  const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, tetto = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, D = ST.domande || [];",
+"  const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, tetto = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, tettoA = ST.tettoSoloAiuto ?? ST.imp.tettoSoloAiuto ?? 30, D = ST.domande || [];",
 "  const usati = ST.bar.filter(b => b.aiuto && (b.aiuto.n || b.aiuto.chiamate)).sort((a, b) => b.aiuto.n - a.aiuto.n || b.aiuto.costo - a.aiuto.costo);",
-"  const riga = b => { const n = b.aiuto.n, pct = tetto > 0 ? Math.min(100, Math.round(n / tetto * 100)) : 0, cls = n >= tetto ? 'red' : pct >= 80 ? 'amb' : '';",
-"    return `<button type=\"button\" class=\"row\" data-act=\"apri\" data-c=\"${esc(b.codice)}\" data-sub=\"claude\"><span class=\"m\"><b>${esc(b.nome || b.codice)}</b><span>${num(n)} di ${num(tetto)} ${n === 1 ? 'domanda' : 'domande'} · ${dollari(b.aiuto.costo)}</span><span class=\"meter ${cls}\"><i style=\"width:${pct}%\"></i></span></span><span class=\"s\">${I.chev}</span></button>`; };",
+"  const conAss = ST.bar.filter(b => b.assistente).length;",
+"  const riga = b => { const t = b.assistente ? tetto : tettoA, n = b.aiuto.n, pct = t > 0 ? Math.min(100, Math.round(n / t * 100)) : 0, cls = n >= t ? 'red' : pct >= 80 ? 'amb' : '';",
+"    return `<button type=\"button\" class=\"row\" data-act=\"apri\" data-c=\"${esc(b.codice)}\" data-sub=\"claude\"><span class=\"m\"><b>${esc(b.nome || b.codice)}</b><span>${b.assistente ? 'Assistente' : 'Chat Aiuto'} · ${num(n)} di ${num(t)} · ${dollari(b.aiuto.costo)}</span><span class=\"meter ${cls}\"><i style=\"width:${pct}%\"></i></span></span><span class=\"s\">${I.chev}</span></button>`; };",
 "  const mesi = ST.mesi.filter(m => m.domande || m.costoAssistente);",
 "  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.domande || 0)} <span>${tot.domande === 1 ? 'domanda all’assistente' : 'domande all’assistente'}</span>`, `<b>${dollari(tot.costoAssistente || 0)}</b> stimati, circa ${euro((tot.costoAssistente || 0) * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}",
-"    <section class=\"card ass-stato\"><h3>${tetto > 0 ? 'Acceso' : 'Spento'}</h3><p class=\"spieg\">${tetto > 0 ? `I bar con il servizio attivo hanno l’assistente in Barista Flow: ${num(tetto)} domande al mese per bar. Risponde su come si usa l’app, legge i dati del bar con gli strumenti dell’app e prepara i moduli, che il bar controlla e salva.` : 'Le domande al mese per bar sono 0: nell’app dei bar l’assistente non compare.'}</p>",
-"      <button type=\"button\" class=\"btn sm\" data-act=\"vai-cfg\">Cambia le domande al mese</button></section>",
+"    <section class=\"card ass-stato\"><h3>${conAss === 1 ? '1 bar con l’assistente' : `${num(conAss)} bar con l’assistente`}</h3><p class=\"spieg\">${tetto > 0 ? `Nei bar che lo hanno nel piano l’assistente gestisce l’app parlando: cerca nei dati, prepara registrazioni, modifiche ed eliminazioni, e il bar conferma con un tocco. ${num(tetto)} richieste al mese per bar.` : 'Le richieste al mese sono 0: nell’app dei bar l’assistente non compare.'}",
+"      ${tettoA > 0 ? ` Gli altri bar hanno la chat Aiuto, che risponde solo su come si usa l’app: ${num(tettoA)} domande al mese.` : ' La chat Aiuto è spenta.'}</p>",
+"      <button type=\"button\" class=\"btn sm\" data-act=\"vai-cfg\">Cambia le richieste al mese</button></section>",
 "    <div class=\"colonne largo\"><div class=\"col\"><h2>Questo mese, bar per bar</h2>${usati.length ? `<div class=\"list\">${usati.map(riga).join('')}</div>` : '<p class=\"empty\">Nessun bar ha ancora usato l’assistente questo mese.</p>'}",
 "      ${mesi.length ? `<h2>Mese per mese</h2><div class=\"list\">${mesi.map(m => `<div class=\"row ro\"><span class=\"m\"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.domande)} ${m.domande === 1 ? 'domanda' : 'domande'}</span></span><span class=\"s\"><b>${dollari(m.costoAssistente)}</b></span></div>`).join('')}</div>` : ''}</div>",
 "      <div class=\"col\"><h2>Ultimi giri</h2>${D.length ? righeLetture(D, true) : '<p class=\"empty\">Ancora niente. Compariranno qui appena un bar fa una domanda.</p>'}</div></div>",
@@ -2464,8 +2502,10 @@ var PANNELLO = [
 "      <div class=\"fld\"><span>Impegno</span><div class=\"seg sm\" role=\"group\" aria-label=\"Impegno\">${imp('low')}${imp('medium')}${imp('high')}</div></div>",
 "      <p class=\"hint\">Basso basta per lotti e scadenze, ed è il più veloce ed economico.</p>",
 "      <label class=\"fld\"><span>Foto al mese per bar, se nella sua scheda non ne scrivi altre</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tetto\" value=\"${esc(c.tetto)}\" placeholder=\"${esc(p.tetto)}\" autocomplete=\"off\"></label>",
-"      <label class=\"fld\"><span>Domande all’assistente al mese per bar</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tettoAiuto\" value=\"${esc(c.tettoAiuto ?? '')}\" placeholder=\"${esc(p.tettoAiuto ?? 100)}\" autocomplete=\"off\"></label>",
-"      <p class=\"hint\" style=\"margin-top:-6px\">L’assistente nell’app del bar risponde, legge i dati dell’app e prepara i moduli da confermare. Ogni domanda finisce nel foglio «Letture» con il suo costo; 0 lo spegne.</p>",
+"      <label class=\"fld\"><span>Richieste all’assistente al mese, per i bar con l’assistente</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tettoAiuto\" value=\"${esc(c.tettoAiuto ?? '')}\" placeholder=\"${esc(p.tettoAiuto ?? 100)}\" autocomplete=\"off\"></label>",
+"      <p class=\"hint\" style=\"margin-top:-6px\">L’assistente gestisce l’app del bar parlando: legge i dati, prepara registrazioni e modifiche che il bar conferma con un tocco. 0 lo spegne per tutti.</p>",
+"      <label class=\"fld\"><span>Domande alla chat Aiuto al mese, per i bar senza assistente</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tettoSoloAiuto\" value=\"${esc(c.tettoSoloAiuto ?? '')}\" placeholder=\"${esc(p.tettoSoloAiuto ?? 30)}\" autocomplete=\"off\"></label>",
+"      <p class=\"hint\" style=\"margin-top:-6px\">La chat Aiuto risponde solo su come si usa l’app, senza vedere i dati del bar. Ogni domanda finisce nel foglio «Letture» con il suo costo; 0 la spegne.</p>",
 "      <h3 style=\"margin-top:20px\">Prezzi per il costo stimato</h3>",
 "      <div class=\"g2\"><label class=\"fld\"><span>Entrata ($ per milione di token)</span><input type=\"text\" inputmode=\"decimal\" data-k=\"cl.prezzoEntrata\" value=\"${esc(prezzo(c.prezzoEntrata))}\" autocomplete=\"off\"></label>",
 "        <label class=\"fld\"><span>Uscita ($ per milione di token)</span><input type=\"text\" inputmode=\"decimal\" data-k=\"cl.prezzoUscita\" value=\"${esc(prezzo(c.prezzoUscita))}\" autocomplete=\"off\"></label></div>",
@@ -2562,6 +2602,8 @@ var PANNELLO = [
 "  nuovo: () => ({titolo: 'Nuovo cliente',",
 "    corpo: `<label class=\"fld\"><span>Nome del bar</span><input type=\"text\" data-k=\"nome\" maxlength=\"80\" autocomplete=\"off\" placeholder=\"Es. Bar Centrale\"></label>",
 "      <div class=\"fld\"><span>Abbonamento</span>${seg('piano', {'': 'Nessuno', mensile: 'Mensile', trimestrale: 'Trimestr.', annuale: 'Annuale'}, UI.bozza.piano != null ? UI.bozza.piano : 'mensile')}</div>",
+"      <div class=\"fld\"><span>Assistente</span>${seg('assistente', {no: 'Solo gestionale', si: 'Con assistente'}, UI.bozza.assistente || 'no')}</div>",
+"      <p class=\"hint\" style=\"margin-top:-6px\">Con l’assistente Claude gestisce l’app parlando: cerca nei dati, registra e modifica con la conferma del bar. Senza, Claude legge etichette e fatture e risponde nella chat Aiuto su come si usa l’app.</p>",
 "      <div class=\"g2\"><label class=\"fld\"><span>Canone (€)</span><input type=\"text\" inputmode=\"decimal\" data-k=\"canone\" autocomplete=\"off\" placeholder=\"Es. 39,90\"></label>",
 "        <label class=\"fld\"><span>Inizio</span><input type=\"date\" data-k=\"inizio\" value=\"${esc(ST.oggi)}\"></label></div>",
 "      <label class=\"fld\"><span>Gratis fino al (facoltativo)</span><input type=\"date\" data-k=\"prova\"></label>",
@@ -2603,6 +2645,7 @@ var PANNELLO = [
 "    <section class=\"card\"><h3>Servizio</h3>${seg('modo', modi, b.abb.modo).replace(/data-act=\"seg\"/g, 'data-act=\"modo\"')}<p class=\"spieg\">${esc(spiega[b.abb.modo])}</p></section>",
 "    <section class=\"card\" id=\"piano\"><h3>Abbonamento</h3>",
 "      <div class=\"fld\"><span>Piano</span>${seg('pi.piano', {'': 'Nessuno', mensile: 'Mensile', trimestrale: 'Trim.', semestrale: 'Sem.', annuale: 'Annuale'}, b.piano)}</div>",
+"      <div class=\"fld\"><span>Assistente</span>${seg('pi.assistente', {no: 'Solo gestionale', si: 'Con assistente'}, b.assistente ? 'si' : 'no')}</div>",
 "      <div class=\"g2\"><label class=\"fld\"><span>Canone (€)</span><input type=\"text\" inputmode=\"decimal\" data-k=\"pi.canone\" value=\"${b.canone ? esc(euro2(b.canone)) : ''}\" autocomplete=\"off\"></label>",
 "        <label class=\"fld\"><span>Inizio</span><input type=\"date\" data-k=\"pi.inizio\" value=\"${esc(b.inizio)}\"></label></div>",
 "      <label class=\"fld\"><span>Gratis fino al</span><input type=\"date\" data-k=\"pi.prova\" value=\"${esc(b.prova)}\"></label>",
@@ -2683,13 +2726,15 @@ var PANNELLO = [
 "      <div class=\"nums\"><span><b>${num(b.usate)}</b> di ${num(tetto)} foto${b.tetto ? '' : ' (predefinito)'}</span><span><b>${dollari(b.costo)}</b> stimati</span>${b.ultima ? `<span>ultima lettura ${esc(quando(b.ultima))}</span>` : ''}</div>",
 "      ${b.abb.stato !== 'attivo' ? `<p class=\"spieg\" style=\"color:var(--red)\">Con il servizio ${b.abb.stato} la lettura con Claude è ferma.</p>` : ''}`;",
 "}",
-"function assBar(b) {   // l'assistente del bar nel mese: domande rispetto al tetto (uguale per tutti) e costo",
-"  const t = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, u = b.aiuto || {n: 0, costo: 0};",
-"  if (!(t > 0)) return '<h3>Assistente</h3><p class=\"spieg\">Spento per tutti i bar: le domande al mese sono 0 (Impostazioni).</p>';",
+"function assBar(b) {   // l'assistente (o, senza nel piano, la chat Aiuto) del bar nel mese: domande rispetto al tetto e costo",
+"  const ass = !!b.assistente, t = ass ? ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100 : ST.tettoSoloAiuto ?? ST.imp.tettoSoloAiuto ?? 30, u = b.aiuto || {n: 0, costo: 0};",
+"  const nome = ass ? 'Assistente' : 'Chat Aiuto', cosa = ass ? ['richiesta', 'richieste'] : ['domanda', 'domande'];",
+"  if (!(t > 0)) return `<h3>${nome}</h3><p class=\"spieg\">Spento per tutti i bar ${ass ? 'con l’assistente' : 'senza assistente'}: le ${cosa[1]} al mese sono 0 (Impostazioni).</p>`;",
 "  const pct = Math.min(100, Math.round(u.n / t * 100)), cls = u.n >= t ? 'red' : pct >= 80 ? 'amb' : '';",
-"  return `<h3>Assistente, questo mese</h3><span class=\"meter ${cls}\"><i style=\"width:${pct}%\"></i></span>",
-"      <div class=\"nums\"><span><b>${num(u.n)}</b> di ${num(t)} ${t === 1 ? 'domanda' : 'domande'}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>",
-"      ${b.abb.stato !== 'attivo' ? `<p class=\"spieg\" style=\"color:var(--red)\">Con il servizio ${esc(b.abb.stato)} l’assistente è fermo.</p>` : ''}`;",
+"  return `<h3>${nome}, questo mese</h3><span class=\"meter ${cls}\"><i style=\"width:${pct}%\"></i></span>",
+"      <div class=\"nums\"><span><b>${num(u.n)}</b> di ${num(t)} ${t === 1 ? cosa[0] : cosa[1]}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>",
+"      <p class=\"spieg\">${ass ? 'Nel piano c’è l’assistente: gestisce l’app parlando, con la conferma del bar.' : 'Solo gestionale: Claude legge etichette e fatture e risponde nella chat Aiuto. L’assistente si accende in Abbonamento.'}</p>",
+"      ${b.abb.stato !== 'attivo' ? `<p class=\"spieg\" style=\"color:var(--red)\">Con il servizio ${esc(b.abb.stato)} ${ass ? 'l’assistente è fermo' : 'la chat Aiuto è ferma'}.</p>` : ''}`;",
 "}",
 "function fattBar(b) {   // i controlli delle fatture del bar nel mese: non hanno un tetto, contano il costo",
 "  const u = b.fatture || {n: 0, costo: 0};",
@@ -2727,7 +2772,7 @@ var PANNELLO = [
 "// i valori di un modulo: data-k=\"pg.importo\" → {importo}; le caselle danno vero o falso",
 "const valori = (root, pre) => Object.fromEntries([...root.querySelectorAll('[data-k]')].filter(el => !pre || el.dataset.k.startsWith(pre + '.')).map(el => [pre ? el.dataset.k.slice(pre.length + 1) : el.dataset.k, el.type === 'checkbox' ? el.checked : el.value]));",
 "const cliente = () => ST.bar.find(x => x.codice === UI.sheet.codice);",
-"const campi = b => ({codice: b.codice, nome: b.nome, tetto: b.tetto || '', note: b.note, ragione: b.ragione, piva: b.piva, referente: b.referente, telefono: b.telefono, email: b.email, indirizzo: b.indirizzo, piano: b.piano, canone: b.canone || '', inizio: b.inizio, prova: b.prova});",
+"const campi = b => ({codice: b.codice, nome: b.nome, tetto: b.tetto || '', note: b.note, ragione: b.ragione, piva: b.piva, referente: b.referente, telefono: b.telefono, email: b.email, indirizzo: b.indirizzo, piano: b.piano, canone: b.canone || '', inizio: b.inizio, prova: b.prova, assistente: b.assistente ? 'si' : 'no'});",
 "const svuota = pre => { for (const k of Object.keys(UI.bozza)) if (k.startsWith(pre + '.')) delete UI.bozza[k]; };",
 "",
 "/* ---------- azioni ---------- */",

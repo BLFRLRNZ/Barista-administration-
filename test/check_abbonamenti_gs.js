@@ -27,8 +27,10 @@ vecchio.appendRow(['Bar Vecchio', 'BF-VECC-HIO2', 'sì', 50, 3, '', 'di prima'])
 vecchio.appendRow(['Bar Spento', 'BF-SPEN-TO22', 'no', '', 0, '', '']);
 s.props.set('CHIAVE_API', 'sk-ant-api03-prova-0123456789abcdefghij');
 const P = (a, d) => s.pannello(a, d || {});
+const vbAss = st => st.bar.filter(b => ['BF-VECC-HIO2', 'BF-SPEN-TO22'].includes(b.codice)).every(b => b.assistente === true);
 let st = P('stato').stato;
-check(F.sheets.Bar.rows[0].length === 17 && F.sheets.Bar.rows[0][2] === 'Servizio' && F.sheets.Bar.rows[0][16] === 'Gratis fino al', 'il foglio «Bar» dei primi ponti prende le colonne nuove');
+check(F.sheets.Bar.rows[0].length === 18 && F.sheets.Bar.rows[0][2] === 'Servizio' && F.sheets.Bar.rows[0][16] === 'Gratis fino al' && F.sheets.Bar.rows[0][17] === 'Assistente', 'il foglio «Bar» dei primi ponti prende le colonne nuove, fino ad «Assistente»');
+check(vbAss(st), 'i bar di prima, con la colonna «Assistente» vuota, tengono l’assistente che avevano');
 check(['Pagamenti', 'Interventi', 'Avvisi'].every(n => F.sheets[n] && F.sheets[n].rows[0][0] === 'ID'), 'nascono i fogli «Pagamenti», «Interventi» e «Avvisi»');
 const vb = st.bar.find(b => b.codice === 'BF-VECC-HIO2'), sb = st.bar.find(b => b.codice === 'BF-SPEN-TO22');
 check(vb.modo === 'automatico' && vb.abb.fase === 'libero' && vb.abb.stato === 'attivo' && vb.tetto === 50 && vb.note === 'di prima' && sb.abb.stato === 'sospeso', 'i bar di prima: «sì» diventa automatico (senza abbonamento, attivo), «no» resta sospeso');

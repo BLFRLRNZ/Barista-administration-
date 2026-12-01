@@ -44,7 +44,7 @@ const richiesta = (extra = {}) => ({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', mod
 
 // GET: l'app sa che c'è il controllo delle fatture
 let r = get({codice: 'BF-7KQ3-M9XT'});
-check(r.ok && r.versione === 10 && r.fatture === true, `GET: ponte versione 10, controllo delle fatture acceso (${JSON.stringify({v: r.versione, f: r.fatture})})`);
+check(r.ok && r.versione === 11 && r.fatture === true, `GET: ponte versione 11, controllo delle fatture acceso (${JSON.stringify({v: r.versione, f: r.fatture})})`);
 check(get({codice: 'BF-AAAA-BBBB'}).fatture === false, 'GET: servizio limitato, niente controllo delle fatture');
 
 // 1. le righe di una fattura XML

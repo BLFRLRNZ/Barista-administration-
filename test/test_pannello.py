@@ -94,6 +94,7 @@ try:
         # ---------- il primo cliente ----------
         pg.click(".guida [data-act=nuovo]")
         check(pg.locator("#sheet [data-seg=piano] [aria-pressed=true]").inner_text() == "Mensile" and pg.locator("#sheet [data-k=inizio]").input_value() == iso(OGGI), "nuovo cliente: mensile, dall'inizio di oggi")
+        check(pg.locator("#sheet [data-seg=assistente] [aria-pressed=true]").inner_text() == "Solo gestionale" and "chat Aiuto" in testo(pg, "#sheet"), "nuovo cliente: di partenza solo gestionale, con la spiegazione dei due piani")
         clic(pg, "[data-act=crea-cliente]")
         check("nome" in testo(pg, "#ferr"), "senza nome: errore")
         pg.fill("#sheet [data-k=nome]", "Bar Centrale"); clic(pg, "[data-act=crea-cliente]")
@@ -142,7 +143,12 @@ try:
         pg.click("#sheet [data-seg='pi.piano'] [data-v=annuale]"); pg.fill("[data-k='pi.canone']", "390"); clic(pg, "[data-act=salva-piano]")
         rb = riga_bar(code)
         check("Abbonamento salvato" in toast(pg) and rb[13] == "annuale" and rb[14] == 390 and rb[6] == "cliente storico", "piano annuale da 390 €, le note restano")
-        check("Annuale · 390 €" in testo(pg, "#sheet .stato .piano"), "nel riquadro il piano nuovo")
+        check("Annuale · 390 €" in testo(pg, "#sheet .stato .piano") and rb[17] == "no", "nel riquadro il piano nuovo; l'assistente resta fuori")
+        pg.click("#sheet [data-seg='pi.assistente'] [data-v=si]"); clic(pg, "[data-act=salva-piano]")
+        rb = riga_bar(code)
+        check(rb[17] == "sì" and bar_app(code).get("assistente") is True and bar_app(code).get("aiuto") is False and "con assistente" in testo(pg, "#sheet .stato .piano"), "«Con assistente»: nel foglio «sì», il bar ha l'assistente e non più la sola chat Aiuto")
+        pg.click("#sheet [data-seg='pi.assistente'] [data-v=no]"); clic(pg, "[data-act=salva-piano]")
+        check(riga_bar(code)[17] == "no" and bar_app(code).get("assistente") is False and bar_app(code).get("aiuto") is True, "di nuovo solo gestionale: la chat Aiuto")
 
         # ---------- interventi ----------
         sub(pg, "interventi")
@@ -270,21 +276,29 @@ try:
         check(pg.locator(".alert").count() == 0, "dopo una lettura riuscita l'avviso sparisce")
 
         # ---------- Claude → Assistente: le domande dei bar ----------
-        domanda = lambda c, d=True: post("/macros/s/PROVA/exec", json.dumps({"codice": c, "cosa": "assistente", "sistema": "Guida", "strumenti": [], "messaggi": [{"role": "user", "content": "ciao"}], "domanda": d}))
+        domanda = lambda c, d=True, modo=None: post("/macros/s/PROVA/exec", json.dumps({"codice": c, "cosa": "assistente", "sistema": "Guida", "strumenti": [], "messaggi": [{"role": "user", "content": "ciao"}], "domanda": d, **({"modo": modo} if modo else {})}))
+        check(domanda(cP).get("errore") == "piano", "senza l'assistente nel piano l'assistente non risponde")
+        rpc("cliente", {**{k: v for k, v in [("codice", cP), ("nome", "Pasticceria Dolce Vita"), ("piano", "trimestrale"), ("canone", "120"), ("inizio", iso(giorni(-60)))]}, "assistente": "si"})
         check(T(pg.locator("[data-act=tab][data-v=letture]").first.inner_text()) == "Claude", "la sezione si chiama Claude")
         for d in (True, True, False): check(domanda(cP, d).get("ok"), "una domanda del bar all'assistente passa dal ponte")
         pg.click("[data-act=aggiorna]:visible"); attendi(pg)
         check(pg.locator(".claude-seg [data-v=letture][aria-pressed=true]").count() == 1 and pg.locator("#app .list").first.locator(".row", has_text="Assistente").count() == 0, "in Letture restano le foto: le domande no")
         pg.click(".claude-seg [data-v=assistente]")
-        check("2 domande all’assistente" in testo(pg, ".hero") and "Acceso" in testo(pg, ".ass-stato") and "60 domande al mese per bar" in testo(pg, ".ass-stato"), f"Assistente: 2 domande nel mese, acceso a 60 (impostato prima) ({testo(pg, '.hero')})")
+        check("2 domande all’assistente" in testo(pg, ".hero") and "1 bar con l’assistente" in testo(pg, ".ass-stato") and "60 richieste al mese per bar" in testo(pg, ".ass-stato") and "chat Aiuto" in testo(pg, ".ass-stato"), f"Assistente: 2 domande nel mese, un bar con l'assistente a 60 (impostato prima), gli altri con la chat Aiuto ({testo(pg, '.ass-stato')})")
         r = pg.locator("#app .row[data-sub=claude]")
-        check(r.count() == 1 and "2 di 60 domande" in T(r.inner_text()) and pg.locator("#app .col").nth(1).locator(".row").count() == 3 and "Risposta" in testo(pg, "#app .col:nth-child(2)"), "bar per bar e gli ultimi giri (tre: le domande contano due)")
+        check(r.count() == 1 and "Assistente · 2 di 60" in T(r.inner_text()) and pg.locator("#app .col").nth(1).locator(".row").count() == 3 and "Risposta" in testo(pg, "#app .col:nth-child(2)"), "bar per bar e gli ultimi giri (tre: le domande contano due)")
         pg.screenshot(path=str(DIR / "12_assistente.png"), style=SENZA_TOAST)
         r.click(); pg.wait_for_selector("#sheet #ass-bar"); attendi(pg)
-        check(pg.locator("#sheet [data-act=sub][data-v=claude][aria-pressed=true]").count() == 1 and "2 di 60 domande" in testo(pg, "#sheet #ass-bar"), "dal bar si apre la sua scheda su Claude, con l'assistente del mese")
+        check(pg.locator("#sheet [data-act=sub][data-v=claude][aria-pressed=true]").count() == 1 and "2 di 60 richieste" in testo(pg, "#sheet #ass-bar"), "dal bar si apre la sua scheda su Claude, con l'assistente del mese")
         pg.keyboard.press("Escape")
         pg.click("[data-act=vai-cfg]"); pg.wait_for_timeout(300)
-        check(pg.evaluate("document.activeElement.dataset.k") == "cl.tettoAiuto", "«Cambia le domande al mese» porta al campo nelle impostazioni")
+        check(pg.evaluate("document.activeElement.dataset.k") == "cl.tettoAiuto", "«Cambia le richieste al mese» porta al campo nelle impostazioni")
+        check(pg.locator("[data-k='cl.tettoSoloAiuto']").count() == 1 and pg.locator("[data-k='cl.tettoSoloAiuto']").get_attribute("placeholder") == "30", "nelle impostazioni anche le domande alla chat Aiuto, 30 di partenza")
+        # la chat Aiuto di un bar senza assistente: nel registro con il suo nome
+        cA = cliente("Bar Aiuto")
+        check(domanda(cA, modo="aiuto").get("ok"), "una domanda alla chat Aiuto di un bar senza assistente passa dal ponte")
+        pg.click("[data-act=tab][data-v=letture]"); pg.click(".claude-seg [data-v=assistente]"); pg.click("[data-act=aggiorna]:visible"); attendi(pg)
+        check(pg.locator("#app .row[data-sub=claude]", has_text="Bar Aiuto").count() == 1 and "Chat Aiuto · 1 di 30" in T(pg.locator("#app .row[data-sub=claude]", has_text="Bar Aiuto").inner_text()) and "Chat Aiuto" in testo(pg, "#app .col:nth-child(2)"), "la chat Aiuto compare bar per bar e tra gli ultimi giri, con il suo tetto")
         pg.click("[data-act=tab][data-v=letture]"); pg.click(".claude-seg [data-v=letture]")
 
         # ---------- Claude → Fatture: i controlli delle fatture dei bar, a parte dalle foto ----------
@@ -307,7 +321,7 @@ try:
         for n in ["Bar Sport", "Caffè del Corso", "Bar Duomo"]: cliente(n)
         pg.click("[data-act=tab][data-v=clienti]"); pg.click("[data-act=aggiorna]:visible"); attendi(pg)
         nomi = [T(x) for x in pg.locator("#lista .row .m b").all_inner_texts()]
-        check(len(nomi) == 8 and pg.locator("[data-k=cerca]").count() == 1 and nomi == sorted(nomi, key=str.casefold), f"più di sei clienti: ricerca, e ordine alfabetico ({nomi})")
+        check(len(nomi) == 9 and pg.locator("[data-k=cerca]").count() == 1 and nomi == sorted(nomi, key=str.casefold), f"più di sei clienti: ricerca, e ordine alfabetico ({nomi})")
         pg.fill("[data-k=cerca]", "caffè")
         check(pg.locator("#lista .row").count() == 2 and pg.evaluate("document.activeElement.dataset.k") == "cerca", "la ricerca filtra mentre scrivi")
         pg.fill("[data-k=cerca]", "0965")

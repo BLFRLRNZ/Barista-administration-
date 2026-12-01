@@ -26,7 +26,7 @@ setTimeout(function () {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Barista Flow Admin</title>
 <meta name="description" content="La console del servizio di Barista Flow: clienti, abbonamenti, incassi, letture con Claude e avvisi ai bar.">
-<meta name="barista-admin-versione" content="8e598b00751a">
+<meta name="barista-admin-versione" content="7efa3333ced9">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone/icon-180.png">
@@ -1174,7 +1174,7 @@ function abb(b) {
   r.righe = r.righe.filter(Boolean);
   return r;
 }
-const pianoTesto = b => b.piano ? `${PIANI[b.piano][0]} · ${euro(b.canone)}` : 'Senza abbonamento';
+const pianoTesto = b => (b.piano ? `${PIANI[b.piano][0]} · ${euro(b.canone)}` : 'Senza abbonamento') + (b.assistente ? ' · con assistente' : '');
 const daSeguire = () => ST.bar.filter(b => abb(b).seguire);
 
 /* ---------- la pagina ---------- */
@@ -1284,8 +1284,8 @@ function esito(e) {
   return {cls, lbl, det: i >= 0 ? e.slice(i + 3) : '', ok: k === 'ok'};
 }
 function righeLetture(L, conBar) {
-  return `<div class="list">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente', fz = x.cosa === 'fatture' || x.cosa === 'riordino', cosa = x.cosa === 'riordino' ? 'Riordino degli articoli' : fz ? 'Fattura controllata' : x.cosa; return `<div class="row ro">
-    <span class="m"><b>${esc(conBar ? x.bar || x.codice : ass ? 'Assistente' : cosa)}</b><span>${ass ? (conBar ? 'Assistente' : 'Un giro') : fz ? (conBar ? esc(cosa) : 'Con Claude') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>
+  return `<div class="list">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente' || x.cosa === 'aiuto', aiu = x.cosa === 'aiuto', fz = x.cosa === 'fatture' || x.cosa === 'riordino', cosa = x.cosa === 'riordino' ? 'Riordino degli articoli' : fz ? 'Fattura controllata' : x.cosa; return `<div class="row ro">
+    <span class="m"><b>${esc(conBar ? x.bar || x.codice : ass ? (aiu ? 'Chat Aiuto' : 'Assistente') : cosa)}</b><span>${ass ? (conBar ? (aiu ? 'Chat Aiuto' : 'Assistente') : 'Un giro') : fz ? (conBar ? esc(cosa) : 'Con Claude') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>
     <span class="s"><span class="t">${esc(quando(x.t))}</span><span class="chip ${e.cls}">${esc((ass || fz) && e.ok ? (ass ? 'Risposta' : 'Fatto') : e.lbl)}</span></span></div>`; }).join('')}</div>`;
 }
 /* Claude: le letture delle etichette, l'assistente e le fatture dei bar, divise con i pulsanti in alto */
@@ -1304,14 +1304,16 @@ function vistaFatture() {
     <p class="hint" style="margin-top:14px">Le fatture non si salvano qui: nel foglio «Letture» restano solo il bar, quante righe, i token e il costo stimato.</p>`;
 }
 function vistaAssistente() {
-  const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, tetto = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, D = ST.domande || [];
+  const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, tetto = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, tettoA = ST.tettoSoloAiuto ?? ST.imp.tettoSoloAiuto ?? 30, D = ST.domande || [];
   const usati = ST.bar.filter(b => b.aiuto && (b.aiuto.n || b.aiuto.chiamate)).sort((a, b) => b.aiuto.n - a.aiuto.n || b.aiuto.costo - a.aiuto.costo);
-  const riga = b => { const n = b.aiuto.n, pct = tetto > 0 ? Math.min(100, Math.round(n / tetto * 100)) : 0, cls = n >= tetto ? 'red' : pct >= 80 ? 'amb' : '';
-    return `<button type="button" class="row" data-act="apri" data-c="${esc(b.codice)}" data-sub="claude"><span class="m"><b>${esc(b.nome || b.codice)}</b><span>${num(n)} di ${num(tetto)} ${n === 1 ? 'domanda' : 'domande'} · ${dollari(b.aiuto.costo)}</span><span class="meter ${cls}"><i style="width:${pct}%"></i></span></span><span class="s">${I.chev}</span></button>`; };
+  const conAss = ST.bar.filter(b => b.assistente).length;
+  const riga = b => { const t = b.assistente ? tetto : tettoA, n = b.aiuto.n, pct = t > 0 ? Math.min(100, Math.round(n / t * 100)) : 0, cls = n >= t ? 'red' : pct >= 80 ? 'amb' : '';
+    return `<button type="button" class="row" data-act="apri" data-c="${esc(b.codice)}" data-sub="claude"><span class="m"><b>${esc(b.nome || b.codice)}</b><span>${b.assistente ? 'Assistente' : 'Chat Aiuto'} · ${num(n)} di ${num(t)} · ${dollari(b.aiuto.costo)}</span><span class="meter ${cls}"><i style="width:${pct}%"></i></span></span><span class="s">${I.chev}</span></button>`; };
   const mesi = ST.mesi.filter(m => m.domande || m.costoAssistente);
   return `${hero(esc(nomeMese(ST.mese)), `${num(tot.domande || 0)} <span>${tot.domande === 1 ? 'domanda all’assistente' : 'domande all’assistente'}</span>`, `<b>${dollari(tot.costoAssistente || 0)}</b> stimati, circa ${euro((tot.costoAssistente || 0) * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}
-    <section class="card ass-stato"><h3>${tetto > 0 ? 'Acceso' : 'Spento'}</h3><p class="spieg">${tetto > 0 ? `I bar con il servizio attivo hanno l’assistente in Barista Flow: ${num(tetto)} domande al mese per bar. Risponde su come si usa l’app, legge i dati del bar con gli strumenti dell’app e prepara i moduli, che il bar controlla e salva.` : 'Le domande al mese per bar sono 0: nell’app dei bar l’assistente non compare.'}</p>
-      <button type="button" class="btn sm" data-act="vai-cfg">Cambia le domande al mese</button></section>
+    <section class="card ass-stato"><h3>${conAss === 1 ? '1 bar con l’assistente' : `${num(conAss)} bar con l’assistente`}</h3><p class="spieg">${tetto > 0 ? `Nei bar che lo hanno nel piano l’assistente gestisce l’app parlando: cerca nei dati, prepara registrazioni, modifiche ed eliminazioni, e il bar conferma con un tocco. ${num(tetto)} richieste al mese per bar.` : 'Le richieste al mese sono 0: nell’app dei bar l’assistente non compare.'}
+      ${tettoA > 0 ? ` Gli altri bar hanno la chat Aiuto, che risponde solo su come si usa l’app: ${num(tettoA)} domande al mese.` : ' La chat Aiuto è spenta.'}</p>
+      <button type="button" class="btn sm" data-act="vai-cfg">Cambia le richieste al mese</button></section>
     <div class="colonne largo"><div class="col"><h2>Questo mese, bar per bar</h2>${usati.length ? `<div class="list">${usati.map(riga).join('')}</div>` : '<p class="empty">Nessun bar ha ancora usato l’assistente questo mese.</p>'}
       ${mesi.length ? `<h2>Mese per mese</h2><div class="list">${mesi.map(m => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.domande)} ${m.domande === 1 ? 'domanda' : 'domande'}</span></span><span class="s"><b>${dollari(m.costoAssistente)}</b></span></div>`).join('')}</div>` : ''}</div>
       <div class="col"><h2>Ultimi giri</h2>${D.length ? righeLetture(D, true) : '<p class="empty">Ancora niente. Compariranno qui appena un bar fa una domanda.</p>'}</div></div>
@@ -1378,8 +1380,10 @@ function vistaImpostazioni() {
       <div class="fld"><span>Impegno</span><div class="seg sm" role="group" aria-label="Impegno">${imp('low')}${imp('medium')}${imp('high')}</div></div>
       <p class="hint">Basso basta per lotti e scadenze, ed è il più veloce ed economico.</p>
       <label class="fld"><span>Foto al mese per bar, se nella sua scheda non ne scrivi altre</span><input type="text" inputmode="numeric" data-k="cl.tetto" value="${esc(c.tetto)}" placeholder="${esc(p.tetto)}" autocomplete="off"></label>
-      <label class="fld"><span>Domande all’assistente al mese per bar</span><input type="text" inputmode="numeric" data-k="cl.tettoAiuto" value="${esc(c.tettoAiuto ?? '')}" placeholder="${esc(p.tettoAiuto ?? 100)}" autocomplete="off"></label>
-      <p class="hint" style="margin-top:-6px">L’assistente nell’app del bar risponde, legge i dati dell’app e prepara i moduli da confermare. Ogni domanda finisce nel foglio «Letture» con il suo costo; 0 lo spegne.</p>
+      <label class="fld"><span>Richieste all’assistente al mese, per i bar con l’assistente</span><input type="text" inputmode="numeric" data-k="cl.tettoAiuto" value="${esc(c.tettoAiuto ?? '')}" placeholder="${esc(p.tettoAiuto ?? 100)}" autocomplete="off"></label>
+      <p class="hint" style="margin-top:-6px">L’assistente gestisce l’app del bar parlando: legge i dati, prepara registrazioni e modifiche che il bar conferma con un tocco. 0 lo spegne per tutti.</p>
+      <label class="fld"><span>Domande alla chat Aiuto al mese, per i bar senza assistente</span><input type="text" inputmode="numeric" data-k="cl.tettoSoloAiuto" value="${esc(c.tettoSoloAiuto ?? '')}" placeholder="${esc(p.tettoSoloAiuto ?? 30)}" autocomplete="off"></label>
+      <p class="hint" style="margin-top:-6px">La chat Aiuto risponde solo su come si usa l’app, senza vedere i dati del bar. Ogni domanda finisce nel foglio «Letture» con il suo costo; 0 la spegne.</p>
       <h3 style="margin-top:20px">Prezzi per il costo stimato</h3>
       <div class="g2"><label class="fld"><span>Entrata ($ per milione di token)</span><input type="text" inputmode="decimal" data-k="cl.prezzoEntrata" value="${esc(prezzo(c.prezzoEntrata))}" autocomplete="off"></label>
         <label class="fld"><span>Uscita ($ per milione di token)</span><input type="text" inputmode="decimal" data-k="cl.prezzoUscita" value="${esc(prezzo(c.prezzoUscita))}" autocomplete="off"></label></div>
@@ -1476,6 +1480,8 @@ const FOGLI = {
   nuovo: () => ({titolo: 'Nuovo cliente',
     corpo: `<label class="fld"><span>Nome del bar</span><input type="text" data-k="nome" maxlength="80" autocomplete="off" placeholder="Es. Bar Centrale"></label>
       <div class="fld"><span>Abbonamento</span>${seg('piano', {'': 'Nessuno', mensile: 'Mensile', trimestrale: 'Trimestr.', annuale: 'Annuale'}, UI.bozza.piano != null ? UI.bozza.piano : 'mensile')}</div>
+      <div class="fld"><span>Assistente</span>${seg('assistente', {no: 'Solo gestionale', si: 'Con assistente'}, UI.bozza.assistente || 'no')}</div>
+      <p class="hint" style="margin-top:-6px">Con l’assistente Claude gestisce l’app parlando: cerca nei dati, registra e modifica con la conferma del bar. Senza, Claude legge etichette e fatture e risponde nella chat Aiuto su come si usa l’app.</p>
       <div class="g2"><label class="fld"><span>Canone (€)</span><input type="text" inputmode="decimal" data-k="canone" autocomplete="off" placeholder="Es. 39,90"></label>
         <label class="fld"><span>Inizio</span><input type="date" data-k="inizio" value="${esc(ST.oggi)}"></label></div>
       <label class="fld"><span>Gratis fino al (facoltativo)</span><input type="date" data-k="prova"></label>
@@ -1517,6 +1523,7 @@ function subAbbonamento(b) {
     <section class="card"><h3>Servizio</h3>${seg('modo', modi, b.abb.modo).replace(/data-act="seg"/g, 'data-act="modo"')}<p class="spieg">${esc(spiega[b.abb.modo])}</p></section>
     <section class="card" id="piano"><h3>Abbonamento</h3>
       <div class="fld"><span>Piano</span>${seg('pi.piano', {'': 'Nessuno', mensile: 'Mensile', trimestrale: 'Trim.', semestrale: 'Sem.', annuale: 'Annuale'}, b.piano)}</div>
+      <div class="fld"><span>Assistente</span>${seg('pi.assistente', {no: 'Solo gestionale', si: 'Con assistente'}, b.assistente ? 'si' : 'no')}</div>
       <div class="g2"><label class="fld"><span>Canone (€)</span><input type="text" inputmode="decimal" data-k="pi.canone" value="${b.canone ? esc(euro2(b.canone)) : ''}" autocomplete="off"></label>
         <label class="fld"><span>Inizio</span><input type="date" data-k="pi.inizio" value="${esc(b.inizio)}"></label></div>
       <label class="fld"><span>Gratis fino al</span><input type="date" data-k="pi.prova" value="${esc(b.prova)}"></label>
@@ -1597,13 +1604,15 @@ function meseBar(b) {
       <div class="nums"><span><b>${num(b.usate)}</b> di ${num(tetto)} foto${b.tetto ? '' : ' (predefinito)'}</span><span><b>${dollari(b.costo)}</b> stimati</span>${b.ultima ? `<span>ultima lettura ${esc(quando(b.ultima))}</span>` : ''}</div>
       ${b.abb.stato !== 'attivo' ? `<p class="spieg" style="color:var(--red)">Con il servizio ${b.abb.stato} la lettura con Claude è ferma.</p>` : ''}`;
 }
-function assBar(b) {   // l'assistente del bar nel mese: domande rispetto al tetto (uguale per tutti) e costo
-  const t = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, u = b.aiuto || {n: 0, costo: 0};
-  if (!(t > 0)) return '<h3>Assistente</h3><p class="spieg">Spento per tutti i bar: le domande al mese sono 0 (Impostazioni).</p>';
+function assBar(b) {   // l'assistente (o, senza nel piano, la chat Aiuto) del bar nel mese: domande rispetto al tetto e costo
+  const ass = !!b.assistente, t = ass ? ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100 : ST.tettoSoloAiuto ?? ST.imp.tettoSoloAiuto ?? 30, u = b.aiuto || {n: 0, costo: 0};
+  const nome = ass ? 'Assistente' : 'Chat Aiuto', cosa = ass ? ['richiesta', 'richieste'] : ['domanda', 'domande'];
+  if (!(t > 0)) return `<h3>${nome}</h3><p class="spieg">Spento per tutti i bar ${ass ? 'con l’assistente' : 'senza assistente'}: le ${cosa[1]} al mese sono 0 (Impostazioni).</p>`;
   const pct = Math.min(100, Math.round(u.n / t * 100)), cls = u.n >= t ? 'red' : pct >= 80 ? 'amb' : '';
-  return `<h3>Assistente, questo mese</h3><span class="meter ${cls}"><i style="width:${pct}%"></i></span>
-      <div class="nums"><span><b>${num(u.n)}</b> di ${num(t)} ${t === 1 ? 'domanda' : 'domande'}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>
-      ${b.abb.stato !== 'attivo' ? `<p class="spieg" style="color:var(--red)">Con il servizio ${esc(b.abb.stato)} l’assistente è fermo.</p>` : ''}`;
+  return `<h3>${nome}, questo mese</h3><span class="meter ${cls}"><i style="width:${pct}%"></i></span>
+      <div class="nums"><span><b>${num(u.n)}</b> di ${num(t)} ${t === 1 ? cosa[0] : cosa[1]}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>
+      <p class="spieg">${ass ? 'Nel piano c’è l’assistente: gestisce l’app parlando, con la conferma del bar.' : 'Solo gestionale: Claude legge etichette e fatture e risponde nella chat Aiuto. L’assistente si accende in Abbonamento.'}</p>
+      ${b.abb.stato !== 'attivo' ? `<p class="spieg" style="color:var(--red)">Con il servizio ${esc(b.abb.stato)} ${ass ? 'l’assistente è fermo' : 'la chat Aiuto è ferma'}.</p>` : ''}`;
 }
 function fattBar(b) {   // i controlli delle fatture del bar nel mese: non hanno un tetto, contano il costo
   const u = b.fatture || {n: 0, costo: 0};
@@ -1641,7 +1650,7 @@ async function caricaLetture(codice) {
 // i valori di un modulo: data-k="pg.importo" → {importo}; le caselle danno vero o falso
 const valori = (root, pre) => Object.fromEntries([...root.querySelectorAll('[data-k]')].filter(el => !pre || el.dataset.k.startsWith(pre + '.')).map(el => [pre ? el.dataset.k.slice(pre.length + 1) : el.dataset.k, el.type === 'checkbox' ? el.checked : el.value]));
 const cliente = () => ST.bar.find(x => x.codice === UI.sheet.codice);
-const campi = b => ({codice: b.codice, nome: b.nome, tetto: b.tetto || '', note: b.note, ragione: b.ragione, piva: b.piva, referente: b.referente, telefono: b.telefono, email: b.email, indirizzo: b.indirizzo, piano: b.piano, canone: b.canone || '', inizio: b.inizio, prova: b.prova});
+const campi = b => ({codice: b.codice, nome: b.nome, tetto: b.tetto || '', note: b.note, ragione: b.ragione, piva: b.piva, referente: b.referente, telefono: b.telefono, email: b.email, indirizzo: b.indirizzo, piano: b.piano, canone: b.canone || '', inizio: b.inizio, prova: b.prova, assistente: b.assistente ? 'si' : 'no'});
 const svuota = pre => { for (const k of Object.keys(UI.bozza)) if (k.startsWith(pre + '.')) delete UI.bozza[k]; };
 
 /* ---------- azioni ---------- */
