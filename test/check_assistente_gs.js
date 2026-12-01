@@ -37,7 +37,7 @@ const domanda = (testo, extra = {}) => ({codice: 'BF-7KQ3-M9XT', cosa: 'assisten
 
 // GET: l'app sa se c'è l'assistente e quante domande restano
 let r = get({codice: 'BF-7KQ3-M9XT'});
-check(r.ok && r.versione === 8 && r.assistente === true && r.assistenteTetto === 100 && r.assistenteRimaste === 100, `GET: assistente acceso, 100 domande al mese (${JSON.stringify({a: r.assistente, t: r.assistenteTetto, rim: r.assistenteRimaste})})`);
+check(r.ok && r.versione === 9 && r.assistente === true && r.assistenteTetto === 100 && r.assistenteRimaste === 100, `GET: assistente acceso, 100 domande al mese (${JSON.stringify({a: r.assistente, t: r.assistenteTetto, rim: r.assistenteRimaste})})`);
 check(get({codice: 'BF-AAAA-BBBB'}).assistente === false, 'GET: servizio limitato, niente assistente');
 
 // una domanda: Claude chiede uno strumento
@@ -50,7 +50,7 @@ check(JSON.stringify(b.tools) === JSON.stringify(STRUMENTI) && b.messages.length
 check(r.ok && r.fine === 'tool_use' && r.contenuto.length === 2 && r.contenuto[1].type === 'tool_use' && r.contenuto[1].name === 'lotti_prodotti' && r.contenuto[1].input.dal === '2026-08-01' && r.rimaste === 99,
       `risposta: il testo e lo strumento chiesto, una domanda contata (${JSON.stringify(r).slice(0, 160)})`);
 let L = F.sheets.Letture.rows.at(-1);
-check(L[1] === 'Bar Centrale' && L[3] === 'assistente' && L[4] === 0 && L[5] === 4000 && L[6] === 200 && L[7] > 0 && L[8] === 'strumenti: lotti_prodotti', `nel registro «Letture»: assistente, token, costo, strumenti (${JSON.stringify(L.slice(1))})`);
+check(L[1] === 'Bar Centrale' && L[3] === 'assistente' && L[4] === 0 && L[5] === 4000 && L[6] === 200 && L[7] > 0 && L[8] === 'ok · strumenti: lotti_prodotti', `nel registro «Letture»: assistente, token, costo, strumenti (${JSON.stringify(L.slice(1))})`);
 
 // il giro dopo: l'app manda il risultato dello strumento; non è una domanda nuova
 api.reply = () => msg([{type: 'text', text: 'Ad agosto hai fatto 3 lotti.'}]);

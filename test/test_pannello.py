@@ -179,9 +179,9 @@ try:
         pg.wait_for_selector("#sheet #lett-bar .row")
         check(pg.locator("[data-k='cl.tetto']").input_value() == "50" and pg.evaluate("document.activeElement.dataset.k") == "cl.tetto", "le letture arrivano mentre scrivi: testo e cursore restano")
         ctl("/__ritardo", "120")
-        check(pg.locator("#sheet #lett-bar .row").count() == 2 and "4 di 200 foto" in testo(pg, "#sheet .nums"), "Claude: 4 di 200 foto, due letture")
+        check(pg.locator("#sheet #lett-bar .row").count() == 2 and "4 di 200 foto" in testo(pg, "#sheet #mese-bar .nums"), "Claude: 4 di 200 foto, due letture")
         invio(pg, "[data-k='cl.tetto']")
-        check(riga_bar(code2)[3] == 50 and "4 di 50 foto" in testo(pg, "#sheet .nums") and pg.evaluate("getComputedStyle(document.querySelector('#sheet .sheet')).animationName") == "none", "tetto 50 con Invio; il foglio si aggiorna senza rifare l'animazione")
+        check(riga_bar(code2)[3] == 50 and "4 di 50 foto" in testo(pg, "#sheet #mese-bar .nums") and pg.evaluate("getComputedStyle(document.querySelector('#sheet .sheet')).animationName") == "none", "tetto 50 con Invio; il foglio si aggiorna senza rifare l'animazione")
         pg.keyboard.press("Escape")
         check(not aperto(pg), "Esc chiude il foglio")
 
@@ -268,6 +268,24 @@ try:
         check(pg.locator("#app .list").first.locator(".row").count() == 1 and "credit balance" in T(pg.locator("#app .list").first.inner_text()), "Letture → Errori: solo l'errore, con il motivo")
         ctl("/__claude", "ok"); bar_app(cP, leggi=True); pg.click("[data-act=aggiorna]:visible"); attendi(pg)
         check(pg.locator(".alert").count() == 0, "dopo una lettura riuscita l'avviso sparisce")
+
+        # ---------- Claude → Assistente: le domande dei bar ----------
+        domanda = lambda c, d=True: post("/macros/s/PROVA/exec", json.dumps({"codice": c, "cosa": "assistente", "sistema": "Guida", "strumenti": [], "messaggi": [{"role": "user", "content": "ciao"}], "domanda": d}))
+        check(T(pg.locator("[data-act=tab][data-v=letture]").first.inner_text()) == "Claude", "la sezione si chiama Claude")
+        for d in (True, True, False): check(domanda(cP, d).get("ok"), "una domanda del bar all'assistente passa dal ponte")
+        pg.click("[data-act=aggiorna]:visible"); attendi(pg)
+        check(pg.locator(".claude-seg [data-v=letture][aria-pressed=true]").count() == 1 and pg.locator("#app .list").first.locator(".row", has_text="Assistente").count() == 0, "in Letture restano le foto: le domande no")
+        pg.click(".claude-seg [data-v=assistente]")
+        check("2 domande all’assistente" in testo(pg, ".hero") and "Acceso" in testo(pg, ".ass-stato") and "60 domande al mese per bar" in testo(pg, ".ass-stato"), f"Assistente: 2 domande nel mese, acceso a 60 (impostato prima) ({testo(pg, '.hero')})")
+        r = pg.locator("#app .row[data-sub=claude]")
+        check(r.count() == 1 and "2 di 60 domande" in T(r.inner_text()) and pg.locator("#app .col").nth(1).locator(".row").count() == 3 and "Risposta" in testo(pg, "#app .col:nth-child(2)"), "bar per bar e gli ultimi giri (tre: le domande contano due)")
+        pg.screenshot(path=str(DIR / "12_assistente.png"), style=SENZA_TOAST)
+        r.click(); pg.wait_for_selector("#sheet #ass-bar"); attendi(pg)
+        check(pg.locator("#sheet [data-act=sub][data-v=claude][aria-pressed=true]").count() == 1 and "2 di 60 domande" in testo(pg, "#sheet #ass-bar"), "dal bar si apre la sua scheda su Claude, con l'assistente del mese")
+        pg.keyboard.press("Escape")
+        pg.click("[data-act=vai-cfg]"); pg.wait_for_timeout(300)
+        check(pg.evaluate("document.activeElement.dataset.k") == "cl.tettoAiuto", "«Cambia le domande al mese» porta al campo nelle impostazioni")
+        pg.click("[data-act=tab][data-v=letture]"); pg.click(".claude-seg [data-v=letture]")
 
         # ---------- tanti clienti: ricerca ed eliminazione ----------
         for n in ["Bar Sport", "Caffè del Corso", "Bar Duomo"]: cliente(n)

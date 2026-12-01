@@ -38,7 +38,7 @@ var ABBINA_MINUTI = 10, ABBINA_ERRORI = 5;          // il codice per collegare l
 var MAX_DISPOSITIVI = 12;                           // dispositivi collegati all'app: oltre, il meno usato lascia il posto
 var GIRI_AIUTO = 6;                                 // chiamate a Claude per domanda, al massimo: ogni strumento usato è un giro
 var MAX_AIUTO = 300000;                             // grandezza massima di una richiesta all'assistente (caratteri)
-var VERSIONE = 8;
+var VERSIONE = 9;
 
 var FOGLIO_BAR = 'Bar', FOGLIO_LETTURE = 'Letture', FOGLIO_PAGAMENTI = 'Pagamenti', FOGLIO_INTERVENTI = 'Interventi', FOGLIO_AVVISI = 'Avvisi';
 var TESTA_BAR = ['Bar', 'Codice', 'Servizio', 'Foto al mese', 'Foto nel mese', 'Ultima lettura', 'Note', 'Ragione sociale', 'Partita IVA',
@@ -159,7 +159,7 @@ function assistente_(p) {
     return x.type === 'text' ? {type: 'text', text: String(x.text || '')} : {type: 'tool_use', id: String(x.id || ''), name: String(x.name || ''), input: x.input && typeof x.input === 'object' ? x.input : {}};
   });
   var fine = String(j.stop_reason || '');
-  segnaAiuto_(b, tin, tout, fine === 'refusal' ? 'rifiuto' : fine === 'max_tokens' ? 'risposta troncata' : fine === 'tool_use' ? 'strumenti: ' + cont.filter(function (x) { return x.type === 'tool_use'; }).map(function (x) { return x.name; }).join(', ') : 'ok');
+  segnaAiuto_(b, tin, tout, fine === 'refusal' ? 'rifiuto' : fine === 'max_tokens' ? 'risposta troncata' : fine === 'tool_use' ? 'ok · strumenti: ' + cont.filter(function (x) { return x.type === 'tool_use'; }).map(function (x) { return x.name; }).join(', ') : 'ok');
   if (fine === 'refusal') return merge({ok: false, errore: 'rifiuto'}, resto);
   return merge({ok: true, contenuto: cont, fine: fine}, resto);
 }
@@ -186,7 +186,7 @@ function contaAiuto_(b, domanda, costo) {   // come conta(): il costo va anche n
     pr.setProperty('aiuto|' + b.codice, JSON.stringify({mese: m, n: u.n, chiamate: u.chiamate, costo: u.costo}));
     var f = usoRec_(pr, b.codice); pr.setProperty('uso|' + b.codice, JSON.stringify({mese: m, n: f.n, costo: tondo_(f.costo + co)}));
     var tot = mesiRec_(pr), t = tot[m] || {f: 0, c: 0, l: 0};
-    t.c = tondo_(t.c + co); t.a = (t.a || 0) + (domanda ? 1 : 0); tot[m] = t;
+    t.c = tondo_(t.c + co); t.a = (t.a || 0) + (domanda ? 1 : 0); t.ac = tondo_((t.ac || 0) + co); tot[m] = t;
     pr.setProperty('MESI', JSON.stringify(tot));
     return u.n;
   } finally { lock.releaseLock(); }
@@ -479,7 +479,7 @@ function azione_(azione, dati) {
     case 'togli-intervento': return togli_(FOGLIO_INTERVENTI, d.id);
     case 'avviso': return salvaAvviso_(d);
     case 'togli-avviso': return togli_(FOGLIO_AVVISI, d.id);
-    case 'letture': var lc = codiceValido_(d.codice); return {ok: true, letture: ultimeLetture_(lc, 25), uso: lc ? usoRec_(PropertiesService.getScriptProperties(), lc) : null};
+    case 'letture': var lc = codiceValido_(d.codice); return {ok: true, letture: ultimeLetture_(lc, 25, 'foto'), uso: lc ? usoRec_(PropertiesService.getScriptProperties(), lc) : null, aiuto: lc ? usoAiuto_(lc) : null};
     case 'riepilogo': return provaRiepilogo_();
     case 'abbina': return nuovoAbbinamento_();
     case 'dispositivi': return {ok: true, dispositivi: elencoDispositivi_(PropertiesService.getScriptProperties())};   // mentre il codice è a schermo
@@ -498,12 +498,12 @@ function stato_() {
     imp: imp_(), predefinite: PREDEFINITE, oggi: o, mese: o.slice(0, 7),
     bar: elencoBar_().map(function (b) {
       var u = usoRec_(pr, b.codice);
-      b.usate = u.n; b.costo = u.costo; b.abb = abbonamento_(b, pagatoFino_(b.codice, pag), o); b.visto = vistoRec_(pr, b.codice);
+      b.usate = u.n; b.costo = u.costo; b.aiuto = usoAiuto_(b.codice); b.abb = abbonamento_(b, pagatoFino_(b.codice, pag), o); b.visto = vistoRec_(pr, b.codice);
       b.prossimo = b.piano && b.canone > 0 ? {importo: b.canone, fino: prossimoFino_(b, b.abb.coperto)} : null;   // il canone da registrare
       delete b.riga; return b;
     }),
     pagamenti: pag.map(senzaRiga_), interventi: interventi_().map(senzaRiga_), avvisi: avvisi_().map(senzaRiga_),
-    mesi: mesi_(pr), letture: ultimeLetture_('', 30), riepilogo: orologio_() ? 'attivo' : '',
+    mesi: mesi_(pr), letture: ultimeLetture_('', 30, 'foto'), domande: ultimeLetture_('', 30, 'assistente'), tettoAiuto: tettoAiuto_(), riepilogo: orologio_() ? 'attivo' : '',
     app: APP, dispositivi: elencoDispositivi_(pr)
   };
 }
@@ -768,14 +768,15 @@ function salvaAvviso_(d) {
 }
 
 /* letture e mesi */
-function ultimeLetture_(codice, n) {   // codice: solo quel bar, comprese le letture fatte con i suoi codici di prima
+function ultimeLetture_(codice, n, solo) {   // codice: solo quel bar, comprese le letture fatte con i suoi codici di prima; solo: 'foto' o 'assistente'
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FOGLIO_LETTURE), last = sh ? sh.getLastRow() : 0;
   if (last < 2) return [];
   var codici = codice ? [codice].concat(precedenti_(PropertiesService.getScriptProperties(), codice)) : [];
-  var quante = Math.min(last - 1, codice ? 1500 : n), v = sh.getRange(last - quante + 1, 1, quante, 9).getValues(), r = [];
+  var quante = Math.min(last - 1, codice || solo ? 1500 : n), v = sh.getRange(last - quante + 1, 1, quante, 9).getValues(), r = [];
   for (var i = v.length - 1; i >= 0 && r.length < n; i--) {
     var x = v[i];
     if (codice && codici.indexOf(String(x[2] || '').trim().toUpperCase()) < 0) continue;
+    if (solo && (solo === 'assistente') !== (String(x[3] || '') === 'assistente')) continue;
     r.push({t: x[0] && typeof x[0].getTime === 'function' ? x[0].getTime() : null, bar: String(x[1] || ''), codice: String(x[2] || ''), cosa: String(x[3] || ''),
       foto: Number(x[4]) || 0, tin: Number(x[5]) || 0, tout: Number(x[6]) || 0, costo: Number(x[7]) || 0, esito: String(x[8] || '')});
   }
@@ -785,7 +786,7 @@ function precedenti_(pr, c) { var x; try { x = JSON.parse(pr.getProperty('prima|
 function mesiRec_(pr) { var x; try { x = JSON.parse(pr.getProperty('MESI') || '{}') || {}; } catch (e) { x = {}; } return x; }
 function mesi_(pr) {
   var x = mesiRec_(pr);
-  return Object.keys(x).sort().reverse().slice(0, 12).map(function (m) { var t = x[m] || {}; return {mese: m, foto: Number(t.f) || 0, costo: Number(t.c) || 0, letture: Number(t.l) || 0, domande: Number(t.a) || 0}; });
+  return Object.keys(x).sort().reverse().slice(0, 12).map(function (m) { var t = x[m] || {}; return {mese: m, foto: Number(t.f) || 0, costo: Number(t.c) || 0, letture: Number(t.l) || 0, domande: Number(t.a) || 0, costoAssistente: Number(t.ac) || 0}; });
 }
 
 /* ---------- il riepilogo del mattino, per email ---------- */
@@ -809,7 +810,7 @@ function riepilogo_() {
   });
   r.fatturare = st.interventi.filter(function (x) { return x.stato === 'da fatturare'; });
   var ieri = Date.now() - 864e5;
-  r.gravi = st.letture.filter(function (x) { return x.t > ieri && /^(crediti|chiave_api)\b/.test(x.esito); });
+  r.gravi = st.letture.concat(st.domande || []).filter(function (x) { return x.t > ieri && /^(crediti|chiave_api)\b/.test(x.esito); }).sort(function (a, b) { return b.t - a.t; });
   r.cose = r.ritardo.length + r.limitati.length + r.sospesi.length + r.scadenze.length + r.cambiano.length + r.gravi.length;
   var parti = [];
   if (r.gravi.length) parti.push('problemi con Claude');
@@ -1051,6 +1052,10 @@ var PANNELLO = [
 ".seg button[aria-pressed=true]{background:var(--surf);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(20,32,27,.1),0 0 0 1px var(--edge)}",
 ".seg button.busy{opacity:.55;cursor:progress}",
 ".seg.sm{display:inline-flex}",
+".claude-seg{max-width:360px;margin:0 0 16px}",
+".ass-stato{margin-bottom:18px}",
+".ass-stato h3{margin-bottom:4px}",
+".ass-stato .spieg{margin:0 0 12px}",
 ".seg.sm button{flex:none;min-height:34px;padding:0 13px}",
 ".fld .seg{margin:0}",
 "",
@@ -1828,7 +1833,7 @@ var PANNELLO = [
 "window.__parte = 1;   // per il guardiano: lo script è partito",
 "let ST = /*STATO*/null;   // lo stato arriva già dentro la pagina; dopo ogni azione lo rimanda il ponte",
 "const ERRORE_PONTE = /*ERRORE*/'';   // se il ponte non è riuscito a preparare lo stato, il perché (lo scrive il ponte)",
-"const UI = {tab: 'clienti', filtro: 'tutti', cerca: '', fLett: 'tutte', sheet: null, sub: 'abbonamento', form: null, conferma: null, lett: null, imp: null, bozza: {}};",
+"const UI = {tab: 'clienti', filtro: 'tutti', cerca: '', fLett: 'tutte', claude: 'letture', sheet: null, sub: 'abbonamento', form: null, conferma: null, lett: null, imp: null, bozza: {}};",
 "",
 "/* ---------- aiuti ---------- */",
 "const $ = (s, r = document) => r.querySelector(s);",
@@ -2108,11 +2113,11 @@ var PANNELLO = [
 "const daSeguire = () => ST.bar.filter(b => abb(b).seguire);",
 "",
 "/* ---------- la pagina ---------- */",
-"const SEZIONI = [['clienti', 'Clienti'], ['incassi', 'Incassi'], ['letture', 'Letture'], ['avvisi', 'Avvisi'], ['impostazioni', 'Impostazioni']];",
+"const SEZIONI = [['clienti', 'Clienti'], ['incassi', 'Incassi'], ['letture', 'Claude'], ['avvisi', 'Avvisi'], ['impostazioni', 'Impostazioni']];",
 "function render() {",
 "  const app = $('#app');",
 "  if (!ST) { app.innerHTML = '<p class=\"load\">Un attimo…</p>'; return; }",
-"  const V = {clienti: vistaClienti, incassi: vistaIncassi, letture: vistaLetture, avvisi: vistaAvvisi, impostazioni: vistaImpostazioni}[UI.tab] || vistaClienti;",
+"  const V = {clienti: vistaClienti, incassi: vistaIncassi, letture: vistaClaude, avvisi: vistaAvvisi, impostazioni: vistaImpostazioni}[UI.tab] || vistaClienti;",
 "  const c = APP ? coll() : null;",
 "  app.innerHTML = `${V()}<p class=\"foot\">${c ? `${esc(c.nome || 'Questo dispositivo')} collegato al ponte di ${esc(ST.account)}` : `Entrato come ${esc(ST.account)}`} · ponte versione ${esc(ST.versione)}</p>`;",
 "  const n = daSeguire().length, tabs = $('#tabs'), logo = $('.top .logo');",
@@ -2124,7 +2129,7 @@ var PANNELLO = [
 "}",
 "function avvisiGravi() {",
 "  if (!ST.chiave.impostata) return ST.bar.length ? `<div class=\"alert\">${I.alert}<div><b>Manca la chiave API</b><p>Senza chiave i bar non possono leggere le etichette con Claude.</p><button type=\"button\" class=\"btn sm dan\" data-act=\"chiave\">Imposta la chiave</button></div></div>` : '';",
-"  for (const x of ST.letture) {   // dalla più recente: un errore grave conta solo se dopo non c'è stata una lettura riuscita",
+"  for (const x of [...ST.letture, ...(ST.domande || [])].sort((a, b) => b.t - a.t)) {   // dalla più recente: un errore grave conta solo se dopo non c'è stata una lettura riuscita",
 "    const k = x.esito.split(' · ')[0];",
 "    if (k === 'ok' || k === 'etichetta non leggibile') break;",
 "    if (k === 'crediti') return `<div class=\"alert\">${I.alert}<div><b>I crediti di Claude sono finiti</b><p>Le letture si fermano per tutti i bar finché non ricarichi dalla Console di Claude. Ultimo tentativo: ${esc(quando(x.t))}.</p></div></div>`;",
@@ -2214,16 +2219,34 @@ var PANNELLO = [
 "  return {cls, lbl, det: i >= 0 ? e.slice(i + 3) : '', ok: k === 'ok'};",
 "}",
 "function righeLetture(L, conBar) {",
-"  return `<div class=\"list\">${L.map(x => { const e = esito(x.esito); return `<div class=\"row ro\">",
-"    <span class=\"m\"><b>${esc(conBar ? x.bar || x.codice : x.cosa)}</b><span>${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>",
-"    <span class=\"s\"><span class=\"t\">${esc(quando(x.t))}</span><span class=\"chip ${e.cls}\">${esc(e.lbl)}</span></span></div>`; }).join('')}</div>`;",
+"  return `<div class=\"list\">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente'; return `<div class=\"row ro\">",
+"    <span class=\"m\"><b>${esc(conBar ? x.bar || x.codice : ass ? 'Assistente' : x.cosa)}</b><span>${ass ? (conBar ? 'Assistente' : 'Un giro') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>",
+"    <span class=\"s\"><span class=\"t\">${esc(quando(x.t))}</span><span class=\"chip ${e.cls}\">${esc(ass && e.ok ? 'Risposta' : e.lbl)}</span></span></div>`; }).join('')}</div>`;",
+"}",
+"/* Claude: le letture delle etichette e l'assistente dei bar, divise con i due pulsanti in alto */",
+"const segClaude = () => `<div class=\"seg claude-seg\" role=\"group\" aria-label=\"Claude\">${[['letture', 'Letture'], ['assistente', 'Assistente']].map(([v, t]) => `<button type=\"button\" data-act=\"claudeVista\" data-v=\"${v}\" aria-pressed=\"${UI.claude === v}\">${t}</button>`).join('')}</div>`;",
+"function vistaClaude() { return UI.claude === 'assistente' ? vistaAssistente() : vistaLetture(); }",
+"function vistaAssistente() {",
+"  const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, tetto = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, D = ST.domande || [];",
+"  const usati = ST.bar.filter(b => b.aiuto && (b.aiuto.n || b.aiuto.chiamate)).sort((a, b) => b.aiuto.n - a.aiuto.n || b.aiuto.costo - a.aiuto.costo);",
+"  const riga = b => { const n = b.aiuto.n, pct = tetto > 0 ? Math.min(100, Math.round(n / tetto * 100)) : 0, cls = n >= tetto ? 'red' : pct >= 80 ? 'amb' : '';",
+"    return `<button type=\"button\" class=\"row\" data-act=\"apri\" data-c=\"${esc(b.codice)}\" data-sub=\"claude\"><span class=\"m\"><b>${esc(b.nome || b.codice)}</b><span>${num(n)} di ${num(tetto)} ${n === 1 ? 'domanda' : 'domande'} · ${dollari(b.aiuto.costo)}</span><span class=\"meter ${cls}\"><i style=\"width:${pct}%\"></i></span></span><span class=\"s\">${I.chev}</span></button>`; };",
+"  const mesi = ST.mesi.filter(m => m.domande || m.costoAssistente);",
+"  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.domande || 0)} <span>${tot.domande === 1 ? 'domanda all’assistente' : 'domande all’assistente'}</span>`, `<b>${dollari(tot.costoAssistente || 0)}</b> stimati, circa ${euro((tot.costoAssistente || 0) * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}",
+"    <section class=\"card ass-stato\"><h3>${tetto > 0 ? 'Acceso' : 'Spento'}</h3><p class=\"spieg\">${tetto > 0 ? `I bar con il servizio attivo hanno l’assistente in Barista Flow: ${num(tetto)} domande al mese per bar. Risponde su come si usa l’app, legge i dati del bar con gli strumenti dell’app e prepara i moduli, che il bar controlla e salva.` : 'Le domande al mese per bar sono 0: nell’app dei bar l’assistente non compare.'}</p>",
+"      <button type=\"button\" class=\"btn sm\" data-act=\"vai-cfg\">Cambia le domande al mese</button></section>",
+"    <div class=\"colonne largo\"><div class=\"col\"><h2>Questo mese, bar per bar</h2>${usati.length ? `<div class=\"list\">${usati.map(riga).join('')}</div>` : '<p class=\"empty\">Nessun bar ha ancora usato l’assistente questo mese.</p>'}",
+"      ${mesi.length ? `<h2>Mese per mese</h2><div class=\"list\">${mesi.map(m => `<div class=\"row ro\"><span class=\"m\"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.domande)} ${m.domande === 1 ? 'domanda' : 'domande'}</span></span><span class=\"s\"><b>${dollari(m.costoAssistente)}</b></span></div>`).join('')}</div>` : ''}</div>",
+"      <div class=\"col\"><h2>Ultimi giri</h2>${D.length ? righeLetture(D, true) : '<p class=\"empty\">Ancora niente. Compariranno qui appena un bar fa una domanda.</p>'}</div></div>",
+"    <p class=\"hint\" style=\"margin-top:14px\">Le domande e le risposte non si salvano da nessuna parte: nel foglio «Letture» restano solo il bar, gli strumenti usati, i token e il costo stimato. Una domanda può fare più giri, uno per ogni gruppo di strumenti; conta una volta.</p>`;",
 "}",
 "function vistaLetture() {",
 "  const tot = ST.mesi.find(m => m.mese === ST.mese) || {foto: 0, costo: 0, letture: 0};",
 "  const L = ST.letture.filter(x => UI.fLett !== 'errori' || !esito(x.esito).ok);",
 "  const f = (v, t) => `<button type=\"button\" data-act=\"fLett\" data-v=\"${v}\" aria-pressed=\"${UI.fLett === v}\">${t}</button>`;",
-"  const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class=\"list\">${ST.mesi.map(m => `<div class=\"row ro\"><span class=\"m\"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class=\"s\"><b>${dollari(m.costo)}</b></span></div>`).join('')}</div>` : '';",
-"  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.foto)} <span>${tot.foto === 1 ? 'foto letta' : 'foto lette'}</span>`, `<b>${dollari(tot.costo)}</b> stimati, circa ${euro(tot.costo * ST.imp.cambio)}`)}${avvisiGravi()}",
+"  const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class=\"list\">${ST.mesi.map(m => `<div class=\"row ro\"><span class=\"m\"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class=\"s\"><b>${dollari(Math.max(0, m.costo - (m.costoAssistente || 0)))}</b></span></div>`).join('')}</div>` : '';",
+"  const cf = Math.max(0, (tot.costo || 0) - (tot.costoAssistente || 0));   // il costo delle sole foto: quello dell'assistente è nell'altra vista",
+"  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.foto)} <span>${tot.foto === 1 ? 'foto letta' : 'foto lette'}</span>`, `<b>${dollari(cf)}</b> stimati, circa ${euro(cf * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}",
 "    <div class=\"colonne largo${mesi ? '' : ' uno'}\"><div class=\"col\"><div class=\"hd\"><h2>Ultime letture</h2><div class=\"seg sm\">${f('tutte', 'Tutte')}${f('errori', 'Errori')}</div></div>",
 "    ${L.length ? righeLetture(L, true) : `<p class=\"empty\">${UI.fLett === 'errori' ? 'Nessun errore fra le ultime letture.' : 'Ancora nessuna lettura. Compariranno qui appena un bar fotografa un’etichetta.'}</p>`}</div>",
 "    ${mesi ? `<div class=\"col\">${mesi}</div>` : ''}</div>",
@@ -2483,6 +2506,7 @@ var PANNELLO = [
 "}",
 "function subClaude(b) {",
 "  return `<section class=\"card\" id=\"mese-bar\">${meseBar(b)}</section>",
+"    <section class=\"card\" id=\"ass-bar\">${assBar(b)}</section>",
 "    <section class=\"card\" id=\"cl\"><h3>Foto al mese</h3>",
 "      <label class=\"fld\"><span>Tetto di questo bar</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tetto\" value=\"${esc(b.tetto || '')}\" placeholder=\"${esc(ST.imp.tetto)}, il predefinito\" autocomplete=\"off\"></label>",
 "      <p class=\"err\" id=\"cl-err\" role=\"alert\"></p>",
@@ -2494,6 +2518,14 @@ var PANNELLO = [
 "  return `<h3>Questo mese</h3><span class=\"meter big ${cls}\"><i style=\"width:${pct}%\"></i></span>",
 "      <div class=\"nums\"><span><b>${num(b.usate)}</b> di ${num(tetto)} foto${b.tetto ? '' : ' (predefinito)'}</span><span><b>${dollari(b.costo)}</b> stimati</span>${b.ultima ? `<span>ultima lettura ${esc(quando(b.ultima))}</span>` : ''}</div>",
 "      ${b.abb.stato !== 'attivo' ? `<p class=\"spieg\" style=\"color:var(--red)\">Con il servizio ${b.abb.stato} la lettura con Claude è ferma.</p>` : ''}`;",
+"}",
+"function assBar(b) {   // l'assistente del bar nel mese: domande rispetto al tetto (uguale per tutti) e costo",
+"  const t = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, u = b.aiuto || {n: 0, costo: 0};",
+"  if (!(t > 0)) return '<h3>Assistente</h3><p class=\"spieg\">Spento per tutti i bar: le domande al mese sono 0 (Impostazioni).</p>';",
+"  const pct = Math.min(100, Math.round(u.n / t * 100)), cls = u.n >= t ? 'red' : pct >= 80 ? 'amb' : '';",
+"  return `<h3>Assistente, questo mese</h3><span class=\"meter ${cls}\"><i style=\"width:${pct}%\"></i></span>",
+"      <div class=\"nums\"><span><b>${num(u.n)}</b> di ${num(t)} ${t === 1 ? 'domanda' : 'domande'}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>",
+"      ${b.abb.stato !== 'attivo' ? `<p class=\"spieg\" style=\"color:var(--red)\">Con il servizio ${esc(b.abb.stato)} l’assistente è fermo.</p>` : ''}`;",
 "}",
 "function lettureBar(codice) {",
 "  if (!UI.lett || UI.lett.codice !== codice) return '<p class=\"load\" style=\"margin:16px 0\">Carico le letture…</p>';",
@@ -2516,6 +2548,7 @@ var PANNELLO = [
 "    UI.lett = {codice, items: (r && r.letture) || []};",
 "    const b = ST.bar.find(x => x.codice === codice);   // le foto del mese, fresche: intanto il bar può aver letto altre etichette",
 "    if (b && r && r.uso) { b.usate = r.uso.n; b.costo = r.uso.costo; const m = $('#mese-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = meseBar(b); }",
+"    if (b && r && r.aiuto) { b.aiuto = r.aiuto; const m = $('#ass-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = assBar(b); }",
 "  } catch (e) { UI.lett = {codice, items: []}; toast(messaggioErrore(e), true); }",
 "  const box = $('#lett-bar');   // solo l'elenco: il resto del foglio, e quello che stai scrivendo, non si tocca",
 "  if (box && UI.sheet && UI.sheet.tipo === 'cliente' && UI.sheet.codice === codice) box.innerHTML = lettureBar(codice);",
@@ -2561,12 +2594,14 @@ var PANNELLO = [
 "  tab: el => { UI.tab = el.dataset.v; render(); window.scrollTo({top: 0}); },",
 "  filtro: el => { UI.filtro = el.dataset.v; render(); },",
 "  fLett: el => { UI.fLett = el.dataset.v; render(); },",
+"  claudeVista: el => { UI.claude = el.dataset.v === 'assistente' ? 'assistente' : 'letture'; render(); },",
+"  'vai-cfg': () => { UI.tab = 'impostazioni'; render(); requestAnimationFrame(() => { const f = document.querySelector(\"[data-k='cl.tettoAiuto']\"); if (f) { f.scrollIntoView({block: 'center'}); f.focus({preventScroll: true}); } }); },",
 "  aggiorna: async el => { el.classList.add('busy'); await fai(null, 'stato'); el.classList.remove('busy'); if (UI.sheet && UI.sheet.tipo === 'cliente' && UI.sub === 'claude') caricaLetture(UI.sheet.codice); },",
 "  chiave: () => apri({tipo: 'chiave'}),",
 "  indirizzo: () => apri({tipo: 'indirizzo'}),",
 "  nuovo: () => apri({tipo: 'nuovo'}),",
 "  avviso: el => apri({tipo: 'avviso', id: el.dataset.id || ''}),",
-"  apri: el => { UI.lett = null; UI.sub = el.dataset.sub || 'abbonamento'; apri({tipo: 'cliente', codice: el.dataset.c}); },",
+"  apri: el => { UI.lett = null; UI.sub = el.dataset.sub || 'abbonamento'; apri({tipo: 'cliente', codice: el.dataset.c}); if (UI.sub === 'claude') caricaLetture(el.dataset.c); },",
 "  sub: el => { UI.sub = el.dataset.v; UI.form = null; UI.conferma = null; renderSheet(); $('#sheet .sh-body').scrollTop = 0; if (UI.sub === 'claude') caricaLetture(UI.sheet.codice); },",
 "  chiudi: () => chiudi(),",
 "  annulla: () => { UI.conferma = null; renderSheet(); },",

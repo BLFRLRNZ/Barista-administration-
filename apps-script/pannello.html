@@ -106,6 +106,10 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .seg button[aria-pressed=true]{background:var(--surf);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(20,32,27,.1),0 0 0 1px var(--edge)}
 .seg button.busy{opacity:.55;cursor:progress}
 .seg.sm{display:inline-flex}
+.claude-seg{max-width:360px;margin:0 0 16px}
+.ass-stato{margin-bottom:18px}
+.ass-stato h3{margin-bottom:4px}
+.ass-stato .spieg{margin:0 0 12px}
 .seg.sm button{flex:none;min-height:34px;padding:0 13px}
 .fld .seg{margin:0}
 
@@ -361,7 +365,7 @@ body.lock #toast{bottom:calc(env(safe-area-inset-bottom) + 18px)}
 window.__parte = 1;   // per il guardiano: lo script è partito
 let ST = /*STATO*/null;   // lo stato arriva già dentro la pagina; dopo ogni azione lo rimanda il ponte
 const ERRORE_PONTE = /*ERRORE*/'';   // se il ponte non è riuscito a preparare lo stato, il perché (lo scrive il ponte)
-const UI = {tab: 'clienti', filtro: 'tutti', cerca: '', fLett: 'tutte', sheet: null, sub: 'abbonamento', form: null, conferma: null, lett: null, imp: null, bozza: {}};
+const UI = {tab: 'clienti', filtro: 'tutti', cerca: '', fLett: 'tutte', claude: 'letture', sheet: null, sub: 'abbonamento', form: null, conferma: null, lett: null, imp: null, bozza: {}};
 
 /* ---------- aiuti ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -641,11 +645,11 @@ const pianoTesto = b => b.piano ? `${PIANI[b.piano][0]} · ${euro(b.canone)}` : 
 const daSeguire = () => ST.bar.filter(b => abb(b).seguire);
 
 /* ---------- la pagina ---------- */
-const SEZIONI = [['clienti', 'Clienti'], ['incassi', 'Incassi'], ['letture', 'Letture'], ['avvisi', 'Avvisi'], ['impostazioni', 'Impostazioni']];
+const SEZIONI = [['clienti', 'Clienti'], ['incassi', 'Incassi'], ['letture', 'Claude'], ['avvisi', 'Avvisi'], ['impostazioni', 'Impostazioni']];
 function render() {
   const app = $('#app');
   if (!ST) { app.innerHTML = '<p class="load">Un attimo…</p>'; return; }
-  const V = {clienti: vistaClienti, incassi: vistaIncassi, letture: vistaLetture, avvisi: vistaAvvisi, impostazioni: vistaImpostazioni}[UI.tab] || vistaClienti;
+  const V = {clienti: vistaClienti, incassi: vistaIncassi, letture: vistaClaude, avvisi: vistaAvvisi, impostazioni: vistaImpostazioni}[UI.tab] || vistaClienti;
   const c = APP ? coll() : null;
   app.innerHTML = `${V()}<p class="foot">${c ? `${esc(c.nome || 'Questo dispositivo')} collegato al ponte di ${esc(ST.account)}` : `Entrato come ${esc(ST.account)}`} · ponte versione ${esc(ST.versione)}</p>`;
   const n = daSeguire().length, tabs = $('#tabs'), logo = $('.top .logo');
@@ -657,7 +661,7 @@ function render() {
 }
 function avvisiGravi() {
   if (!ST.chiave.impostata) return ST.bar.length ? `<div class="alert">${I.alert}<div><b>Manca la chiave API</b><p>Senza chiave i bar non possono leggere le etichette con Claude.</p><button type="button" class="btn sm dan" data-act="chiave">Imposta la chiave</button></div></div>` : '';
-  for (const x of ST.letture) {   // dalla più recente: un errore grave conta solo se dopo non c'è stata una lettura riuscita
+  for (const x of [...ST.letture, ...(ST.domande || [])].sort((a, b) => b.t - a.t)) {   // dalla più recente: un errore grave conta solo se dopo non c'è stata una lettura riuscita
     const k = x.esito.split(' · ')[0];
     if (k === 'ok' || k === 'etichetta non leggibile') break;
     if (k === 'crediti') return `<div class="alert">${I.alert}<div><b>I crediti di Claude sono finiti</b><p>Le letture si fermano per tutti i bar finché non ricarichi dalla Console di Claude. Ultimo tentativo: ${esc(quando(x.t))}.</p></div></div>`;
@@ -747,16 +751,34 @@ function esito(e) {
   return {cls, lbl, det: i >= 0 ? e.slice(i + 3) : '', ok: k === 'ok'};
 }
 function righeLetture(L, conBar) {
-  return `<div class="list">${L.map(x => { const e = esito(x.esito); return `<div class="row ro">
-    <span class="m"><b>${esc(conBar ? x.bar || x.codice : x.cosa)}</b><span>${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>
-    <span class="s"><span class="t">${esc(quando(x.t))}</span><span class="chip ${e.cls}">${esc(e.lbl)}</span></span></div>`; }).join('')}</div>`;
+  return `<div class="list">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente'; return `<div class="row ro">
+    <span class="m"><b>${esc(conBar ? x.bar || x.codice : ass ? 'Assistente' : x.cosa)}</b><span>${ass ? (conBar ? 'Assistente' : 'Un giro') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>
+    <span class="s"><span class="t">${esc(quando(x.t))}</span><span class="chip ${e.cls}">${esc(ass && e.ok ? 'Risposta' : e.lbl)}</span></span></div>`; }).join('')}</div>`;
+}
+/* Claude: le letture delle etichette e l'assistente dei bar, divise con i due pulsanti in alto */
+const segClaude = () => `<div class="seg claude-seg" role="group" aria-label="Claude">${[['letture', 'Letture'], ['assistente', 'Assistente']].map(([v, t]) => `<button type="button" data-act="claudeVista" data-v="${v}" aria-pressed="${UI.claude === v}">${t}</button>`).join('')}</div>`;
+function vistaClaude() { return UI.claude === 'assistente' ? vistaAssistente() : vistaLetture(); }
+function vistaAssistente() {
+  const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, tetto = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, D = ST.domande || [];
+  const usati = ST.bar.filter(b => b.aiuto && (b.aiuto.n || b.aiuto.chiamate)).sort((a, b) => b.aiuto.n - a.aiuto.n || b.aiuto.costo - a.aiuto.costo);
+  const riga = b => { const n = b.aiuto.n, pct = tetto > 0 ? Math.min(100, Math.round(n / tetto * 100)) : 0, cls = n >= tetto ? 'red' : pct >= 80 ? 'amb' : '';
+    return `<button type="button" class="row" data-act="apri" data-c="${esc(b.codice)}" data-sub="claude"><span class="m"><b>${esc(b.nome || b.codice)}</b><span>${num(n)} di ${num(tetto)} ${n === 1 ? 'domanda' : 'domande'} · ${dollari(b.aiuto.costo)}</span><span class="meter ${cls}"><i style="width:${pct}%"></i></span></span><span class="s">${I.chev}</span></button>`; };
+  const mesi = ST.mesi.filter(m => m.domande || m.costoAssistente);
+  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.domande || 0)} <span>${tot.domande === 1 ? 'domanda all’assistente' : 'domande all’assistente'}</span>`, `<b>${dollari(tot.costoAssistente || 0)}</b> stimati, circa ${euro((tot.costoAssistente || 0) * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}
+    <section class="card ass-stato"><h3>${tetto > 0 ? 'Acceso' : 'Spento'}</h3><p class="spieg">${tetto > 0 ? `I bar con il servizio attivo hanno l’assistente in Barista Flow: ${num(tetto)} domande al mese per bar. Risponde su come si usa l’app, legge i dati del bar con gli strumenti dell’app e prepara i moduli, che il bar controlla e salva.` : 'Le domande al mese per bar sono 0: nell’app dei bar l’assistente non compare.'}</p>
+      <button type="button" class="btn sm" data-act="vai-cfg">Cambia le domande al mese</button></section>
+    <div class="colonne largo"><div class="col"><h2>Questo mese, bar per bar</h2>${usati.length ? `<div class="list">${usati.map(riga).join('')}</div>` : '<p class="empty">Nessun bar ha ancora usato l’assistente questo mese.</p>'}
+      ${mesi.length ? `<h2>Mese per mese</h2><div class="list">${mesi.map(m => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.domande)} ${m.domande === 1 ? 'domanda' : 'domande'}</span></span><span class="s"><b>${dollari(m.costoAssistente)}</b></span></div>`).join('')}</div>` : ''}</div>
+      <div class="col"><h2>Ultimi giri</h2>${D.length ? righeLetture(D, true) : '<p class="empty">Ancora niente. Compariranno qui appena un bar fa una domanda.</p>'}</div></div>
+    <p class="hint" style="margin-top:14px">Le domande e le risposte non si salvano da nessuna parte: nel foglio «Letture» restano solo il bar, gli strumenti usati, i token e il costo stimato. Una domanda può fare più giri, uno per ogni gruppo di strumenti; conta una volta.</p>`;
 }
 function vistaLetture() {
   const tot = ST.mesi.find(m => m.mese === ST.mese) || {foto: 0, costo: 0, letture: 0};
   const L = ST.letture.filter(x => UI.fLett !== 'errori' || !esito(x.esito).ok);
   const f = (v, t) => `<button type="button" data-act="fLett" data-v="${v}" aria-pressed="${UI.fLett === v}">${t}</button>`;
-  const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class="list">${ST.mesi.map(m => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class="s"><b>${dollari(m.costo)}</b></span></div>`).join('')}</div>` : '';
-  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.foto)} <span>${tot.foto === 1 ? 'foto letta' : 'foto lette'}</span>`, `<b>${dollari(tot.costo)}</b> stimati, circa ${euro(tot.costo * ST.imp.cambio)}`)}${avvisiGravi()}
+  const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class="list">${ST.mesi.map(m => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class="s"><b>${dollari(Math.max(0, m.costo - (m.costoAssistente || 0)))}</b></span></div>`).join('')}</div>` : '';
+  const cf = Math.max(0, (tot.costo || 0) - (tot.costoAssistente || 0));   // il costo delle sole foto: quello dell'assistente è nell'altra vista
+  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.foto)} <span>${tot.foto === 1 ? 'foto letta' : 'foto lette'}</span>`, `<b>${dollari(cf)}</b> stimati, circa ${euro(cf * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}
     <div class="colonne largo${mesi ? '' : ' uno'}"><div class="col"><div class="hd"><h2>Ultime letture</h2><div class="seg sm">${f('tutte', 'Tutte')}${f('errori', 'Errori')}</div></div>
     ${L.length ? righeLetture(L, true) : `<p class="empty">${UI.fLett === 'errori' ? 'Nessun errore fra le ultime letture.' : 'Ancora nessuna lettura. Compariranno qui appena un bar fotografa un’etichetta.'}</p>`}</div>
     ${mesi ? `<div class="col">${mesi}</div>` : ''}</div>
@@ -1016,6 +1038,7 @@ function subCliente(b) {
 }
 function subClaude(b) {
   return `<section class="card" id="mese-bar">${meseBar(b)}</section>
+    <section class="card" id="ass-bar">${assBar(b)}</section>
     <section class="card" id="cl"><h3>Foto al mese</h3>
       <label class="fld"><span>Tetto di questo bar</span><input type="text" inputmode="numeric" data-k="cl.tetto" value="${esc(b.tetto || '')}" placeholder="${esc(ST.imp.tetto)}, il predefinito" autocomplete="off"></label>
       <p class="err" id="cl-err" role="alert"></p>
@@ -1027,6 +1050,14 @@ function meseBar(b) {
   return `<h3>Questo mese</h3><span class="meter big ${cls}"><i style="width:${pct}%"></i></span>
       <div class="nums"><span><b>${num(b.usate)}</b> di ${num(tetto)} foto${b.tetto ? '' : ' (predefinito)'}</span><span><b>${dollari(b.costo)}</b> stimati</span>${b.ultima ? `<span>ultima lettura ${esc(quando(b.ultima))}</span>` : ''}</div>
       ${b.abb.stato !== 'attivo' ? `<p class="spieg" style="color:var(--red)">Con il servizio ${b.abb.stato} la lettura con Claude è ferma.</p>` : ''}`;
+}
+function assBar(b) {   // l'assistente del bar nel mese: domande rispetto al tetto (uguale per tutti) e costo
+  const t = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, u = b.aiuto || {n: 0, costo: 0};
+  if (!(t > 0)) return '<h3>Assistente</h3><p class="spieg">Spento per tutti i bar: le domande al mese sono 0 (Impostazioni).</p>';
+  const pct = Math.min(100, Math.round(u.n / t * 100)), cls = u.n >= t ? 'red' : pct >= 80 ? 'amb' : '';
+  return `<h3>Assistente, questo mese</h3><span class="meter ${cls}"><i style="width:${pct}%"></i></span>
+      <div class="nums"><span><b>${num(u.n)}</b> di ${num(t)} ${t === 1 ? 'domanda' : 'domande'}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>
+      ${b.abb.stato !== 'attivo' ? `<p class="spieg" style="color:var(--red)">Con il servizio ${esc(b.abb.stato)} l’assistente è fermo.</p>` : ''}`;
 }
 function lettureBar(codice) {
   if (!UI.lett || UI.lett.codice !== codice) return '<p class="load" style="margin:16px 0">Carico le letture…</p>';
@@ -1049,6 +1080,7 @@ async function caricaLetture(codice) {
     UI.lett = {codice, items: (r && r.letture) || []};
     const b = ST.bar.find(x => x.codice === codice);   // le foto del mese, fresche: intanto il bar può aver letto altre etichette
     if (b && r && r.uso) { b.usate = r.uso.n; b.costo = r.uso.costo; const m = $('#mese-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = meseBar(b); }
+    if (b && r && r.aiuto) { b.aiuto = r.aiuto; const m = $('#ass-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = assBar(b); }
   } catch (e) { UI.lett = {codice, items: []}; toast(messaggioErrore(e), true); }
   const box = $('#lett-bar');   // solo l'elenco: il resto del foglio, e quello che stai scrivendo, non si tocca
   if (box && UI.sheet && UI.sheet.tipo === 'cliente' && UI.sheet.codice === codice) box.innerHTML = lettureBar(codice);
@@ -1094,12 +1126,14 @@ const AZ = {
   tab: el => { UI.tab = el.dataset.v; render(); window.scrollTo({top: 0}); },
   filtro: el => { UI.filtro = el.dataset.v; render(); },
   fLett: el => { UI.fLett = el.dataset.v; render(); },
+  claudeVista: el => { UI.claude = el.dataset.v === 'assistente' ? 'assistente' : 'letture'; render(); },
+  'vai-cfg': () => { UI.tab = 'impostazioni'; render(); requestAnimationFrame(() => { const f = document.querySelector("[data-k='cl.tettoAiuto']"); if (f) { f.scrollIntoView({block: 'center'}); f.focus({preventScroll: true}); } }); },
   aggiorna: async el => { el.classList.add('busy'); await fai(null, 'stato'); el.classList.remove('busy'); if (UI.sheet && UI.sheet.tipo === 'cliente' && UI.sub === 'claude') caricaLetture(UI.sheet.codice); },
   chiave: () => apri({tipo: 'chiave'}),
   indirizzo: () => apri({tipo: 'indirizzo'}),
   nuovo: () => apri({tipo: 'nuovo'}),
   avviso: el => apri({tipo: 'avviso', id: el.dataset.id || ''}),
-  apri: el => { UI.lett = null; UI.sub = el.dataset.sub || 'abbonamento'; apri({tipo: 'cliente', codice: el.dataset.c}); },
+  apri: el => { UI.lett = null; UI.sub = el.dataset.sub || 'abbonamento'; apri({tipo: 'cliente', codice: el.dataset.c}); if (UI.sub === 'claude') caricaLetture(el.dataset.c); },
   sub: el => { UI.sub = el.dataset.v; UI.form = null; UI.conferma = null; renderSheet(); $('#sheet .sh-body').scrollTop = 0; if (UI.sub === 'claude') caricaLetture(UI.sheet.codice); },
   chiudi: () => chiudi(),
   annulla: () => { UI.conferma = null; renderSheet(); },
