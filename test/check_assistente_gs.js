@@ -37,7 +37,7 @@ const domanda = (testo, extra = {}) => ({codice: 'BF-7KQ3-M9XT', cosa: 'assisten
 
 // GET: l'app sa se c'è l'assistente e quante domande restano
 let r = get({codice: 'BF-7KQ3-M9XT'});
-check(r.ok && r.versione === 9 && r.assistente === true && r.assistenteTetto === 100 && r.assistenteRimaste === 100, `GET: assistente acceso, 100 domande al mese (${JSON.stringify({a: r.assistente, t: r.assistenteTetto, rim: r.assistenteRimaste})})`);
+check(r.ok && r.versione === 10 && r.assistente === true && r.assistenteTetto === 100 && r.assistenteRimaste === 100, `GET: assistente acceso, 100 domande al mese (${JSON.stringify({a: r.assistente, t: r.assistenteTetto, rim: r.assistenteRimaste})})`);
 check(get({codice: 'BF-AAAA-BBBB'}).assistente === false, 'GET: servizio limitato, niente assistente');
 
 // una domanda: Claude chiede uno strumento

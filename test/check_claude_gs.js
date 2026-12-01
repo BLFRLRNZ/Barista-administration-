@@ -7,6 +7,19 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'claude-po
 let fails = 0;
 const check = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
 
+// --- l'editor di script.google.com lo accetta: prima di salvare controlla il codice con un parser alla Esprima, che non
+// conosce la sintassi più recente (per esempio i letterali BigInt come 0n). Esprima non è nel progetto: si usa se c'è ---
+{
+  let esprima = null;
+  for (const p of ['esprima', '/opt/npm-tools/node_modules/esprima', '/opt/node-tools/node_modules/esprima']) { try { esprima = require(p); break; } catch { /* il prossimo */ } }
+  if (!esprima) console.log('SALTO il controllo con Esprima: non è installato (npm i -g esprima)');
+  else {
+    let err = '';
+    try { esprima.parseScript(src); } catch (e) { err = e.message; }
+    check(!err, `l'editor di Google accetta il ponte (Esprima ${esprima.version})${err ? ': ' + err : ''}`);
+  }
+}
+
 // --- l'API di Claude finta: registra le richieste e risponde come le si dice ---
 const api = {calls: [], reply: null};
 const UrlFetchApp = {fetch: (url, o) => {
@@ -42,7 +55,7 @@ F.sheets.Bar.appendRow(['Bar Chiuso', 'BF-AAAA-BBBB', 'no', 200, 0, '', '']);
 F.sheets.Bar.appendRow(['Bar Nuovo', 'BF-CCCC-DDDD', '', '', 0, '', '']);
 
 let r = get({});
-check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 9 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
+check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 10 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
 r = get({codice: ' bf-7kq3-m9xt '});
 check(r.ok && r.bar === 'Bar Centrale' && r.tetto === 5 && r.rimaste === 5, `codice con spazi e minuscole: ${JSON.stringify(r)}`);
 check(get({codice: 'BF-ZZZZ-ZZZZ'}).errore === 'codice' && get({codice: 'x'}).errore === 'codice', 'codice sconosciuto o malformato');

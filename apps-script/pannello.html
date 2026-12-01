@@ -661,7 +661,7 @@ function render() {
 }
 function avvisiGravi() {
   if (!ST.chiave.impostata) return ST.bar.length ? `<div class="alert">${I.alert}<div><b>Manca la chiave API</b><p>Senza chiave i bar non possono leggere le etichette con Claude.</p><button type="button" class="btn sm dan" data-act="chiave">Imposta la chiave</button></div></div>` : '';
-  for (const x of [...ST.letture, ...(ST.domande || [])].sort((a, b) => b.t - a.t)) {   // dalla più recente: un errore grave conta solo se dopo non c'è stata una lettura riuscita
+  for (const x of [...ST.letture, ...(ST.domande || []), ...(ST.fatture || [])].sort((a, b) => b.t - a.t)) {   // dalla più recente: un errore grave conta solo se dopo non c'è stata una lettura riuscita
     const k = x.esito.split(' · ')[0];
     if (k === 'ok' || k === 'etichetta non leggibile') break;
     if (k === 'crediti') return `<div class="alert">${I.alert}<div><b>I crediti di Claude sono finiti</b><p>Le letture si fermano per tutti i bar finché non ricarichi dalla Console di Claude. Ultimo tentativo: ${esc(quando(x.t))}.</p></div></div>`;
@@ -751,13 +751,25 @@ function esito(e) {
   return {cls, lbl, det: i >= 0 ? e.slice(i + 3) : '', ok: k === 'ok'};
 }
 function righeLetture(L, conBar) {
-  return `<div class="list">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente'; return `<div class="row ro">
-    <span class="m"><b>${esc(conBar ? x.bar || x.codice : ass ? 'Assistente' : x.cosa)}</b><span>${ass ? (conBar ? 'Assistente' : 'Un giro') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>
-    <span class="s"><span class="t">${esc(quando(x.t))}</span><span class="chip ${e.cls}">${esc(ass && e.ok ? 'Risposta' : e.lbl)}</span></span></div>`; }).join('')}</div>`;
+  return `<div class="list">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente', fz = x.cosa === 'fatture' || x.cosa === 'riordino', cosa = x.cosa === 'riordino' ? 'Riordino degli articoli' : fz ? 'Fattura controllata' : x.cosa; return `<div class="row ro">
+    <span class="m"><b>${esc(conBar ? x.bar || x.codice : ass ? 'Assistente' : cosa)}</b><span>${ass ? (conBar ? 'Assistente' : 'Un giro') : fz ? (conBar ? esc(cosa) : 'Con Claude') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>
+    <span class="s"><span class="t">${esc(quando(x.t))}</span><span class="chip ${e.cls}">${esc((ass || fz) && e.ok ? (ass ? 'Risposta' : 'Fatto') : e.lbl)}</span></span></div>`; }).join('')}</div>`;
 }
-/* Claude: le letture delle etichette e l'assistente dei bar, divise con i due pulsanti in alto */
-const segClaude = () => `<div class="seg claude-seg" role="group" aria-label="Claude">${[['letture', 'Letture'], ['assistente', 'Assistente']].map(([v, t]) => `<button type="button" data-act="claudeVista" data-v="${v}" aria-pressed="${UI.claude === v}">${t}</button>`).join('')}</div>`;
-function vistaClaude() { return UI.claude === 'assistente' ? vistaAssistente() : vistaLetture(); }
+/* Claude: le letture delle etichette, l'assistente e le fatture dei bar, divise con i pulsanti in alto */
+const segClaude = () => `<div class="seg claude-seg" role="group" aria-label="Claude">${[['letture', 'Letture'], ['assistente', 'Assistente'], ['fatture', 'Fatture']].map(([v, t]) => `<button type="button" data-act="claudeVista" data-v="${v}" aria-pressed="${UI.claude === v}">${t}</button>`).join('')}</div>`;
+function vistaClaude() { return UI.claude === 'assistente' ? vistaAssistente() : UI.claude === 'fatture' ? vistaFatture() : vistaLetture(); }
+function vistaFatture() {
+  const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, Z = ST.fatture || [];
+  const usati = ST.bar.filter(b => b.fatture && b.fatture.n).sort((a, b) => b.fatture.n - a.fatture.n || b.fatture.costo - a.fatture.costo);
+  const riga = b => `<button type="button" class="row" data-act="apri" data-c="${esc(b.codice)}" data-sub="claude"><span class="m"><b>${esc(b.nome || b.codice)}</b><span>${num(b.fatture.n)} ${b.fatture.n === 1 ? 'controllo' : 'controlli'} · ${dollari(b.fatture.costo)}</span></span><span class="s">${I.chev}</span></button>`;
+  const mesi = ST.mesi.filter(m => m.fatture || m.costoFatture);
+  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.fatture || 0)} <span>${tot.fatture === 1 ? 'fattura controllata' : 'controlli di fatture'}</span>`, `<b>${dollari(tot.costoFatture || 0)}</b> stimati, circa ${euro((tot.costoFatture || 0) * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}
+    <section class="card ass-stato"><h3>Come funziona</h3><p class="spieg">Quando un bar apre una fattura da importare, Claude abbina le righe nuove agli articoli, propone gli articoli che mancano e le conversioni per il magazzino, segnala prezzi e quantità che non tornano e rilegge i PDF che l’app non ha letto bene. Su richiesta del bar propone anche come riordinare gli articoli. Il bar conferma sempre prima di importare. Questi controlli non tolgono niente alle foto del bar: si contano qui, con il costo.</p></section>
+    <div class="colonne largo"><div class="col"><h2>Questo mese, bar per bar</h2>${usati.length ? `<div class="list">${usati.map(riga).join('')}</div>` : '<p class="empty">Nessun bar ha ancora controllato fatture questo mese.</p>'}
+      ${mesi.length ? `<h2>Mese per mese</h2><div class="list">${mesi.map(m => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.fatture)} ${m.fatture === 1 ? 'controllo' : 'controlli'}</span></span><span class="s"><b>${dollari(m.costoFatture)}</b></span></div>`).join('')}</div>` : ''}</div>
+      <div class="col"><h2>Ultimi controlli</h2>${Z.length ? righeLetture(Z, true) : '<p class="empty">Ancora niente. Compariranno qui appena un bar apre una fattura da importare.</p>'}</div></div>
+    <p class="hint" style="margin-top:14px">Le fatture non si salvano qui: nel foglio «Letture» restano solo il bar, quante righe, i token e il costo stimato.</p>`;
+}
 function vistaAssistente() {
   const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, tetto = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, D = ST.domande || [];
   const usati = ST.bar.filter(b => b.aiuto && (b.aiuto.n || b.aiuto.chiamate)).sort((a, b) => b.aiuto.n - a.aiuto.n || b.aiuto.costo - a.aiuto.costo);
@@ -776,8 +788,8 @@ function vistaLetture() {
   const tot = ST.mesi.find(m => m.mese === ST.mese) || {foto: 0, costo: 0, letture: 0};
   const L = ST.letture.filter(x => UI.fLett !== 'errori' || !esito(x.esito).ok);
   const f = (v, t) => `<button type="button" data-act="fLett" data-v="${v}" aria-pressed="${UI.fLett === v}">${t}</button>`;
-  const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class="list">${ST.mesi.map(m => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class="s"><b>${dollari(Math.max(0, m.costo - (m.costoAssistente || 0)))}</b></span></div>`).join('')}</div>` : '';
-  const cf = Math.max(0, (tot.costo || 0) - (tot.costoAssistente || 0));   // il costo delle sole foto: quello dell'assistente è nell'altra vista
+  const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class="list">${ST.mesi.map(m => `<div class="row ro"><span class="m"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class="s"><b>${dollari(Math.max(0, m.costo - (m.costoAssistente || 0) - (m.costoFatture || 0)))}</b></span></div>`).join('')}</div>` : '';
+  const cf = Math.max(0, (tot.costo || 0) - (tot.costoAssistente || 0) - (tot.costoFatture || 0));   // il costo delle sole foto: assistente e fatture sono nelle altre viste
   return `${hero(esc(nomeMese(ST.mese)), `${num(tot.foto)} <span>${tot.foto === 1 ? 'foto letta' : 'foto lette'}</span>`, `<b>${dollari(cf)}</b> stimati, circa ${euro(cf * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}
     <div class="colonne largo${mesi ? '' : ' uno'}"><div class="col"><div class="hd"><h2>Ultime letture</h2><div class="seg sm">${f('tutte', 'Tutte')}${f('errori', 'Errori')}</div></div>
     ${L.length ? righeLetture(L, true) : `<p class="empty">${UI.fLett === 'errori' ? 'Nessun errore fra le ultime letture.' : 'Ancora nessuna lettura. Compariranno qui appena un bar fotografa un’etichetta.'}</p>`}</div>
@@ -1039,6 +1051,7 @@ function subCliente(b) {
 function subClaude(b) {
   return `<section class="card" id="mese-bar">${meseBar(b)}</section>
     <section class="card" id="ass-bar">${assBar(b)}</section>
+    <section class="card" id="fatt-bar">${fattBar(b)}</section>
     <section class="card" id="cl"><h3>Foto al mese</h3>
       <label class="fld"><span>Tetto di questo bar</span><input type="text" inputmode="numeric" data-k="cl.tetto" value="${esc(b.tetto || '')}" placeholder="${esc(ST.imp.tetto)}, il predefinito" autocomplete="off"></label>
       <p class="err" id="cl-err" role="alert"></p>
@@ -1058,6 +1071,12 @@ function assBar(b) {   // l'assistente del bar nel mese: domande rispetto al tet
   return `<h3>Assistente, questo mese</h3><span class="meter ${cls}"><i style="width:${pct}%"></i></span>
       <div class="nums"><span><b>${num(u.n)}</b> di ${num(t)} ${t === 1 ? 'domanda' : 'domande'}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>
       ${b.abb.stato !== 'attivo' ? `<p class="spieg" style="color:var(--red)">Con il servizio ${esc(b.abb.stato)} l’assistente è fermo.</p>` : ''}`;
+}
+function fattBar(b) {   // i controlli delle fatture del bar nel mese: non hanno un tetto, contano il costo
+  const u = b.fatture || {n: 0, costo: 0};
+  return `<h3>Fatture controllate, questo mese</h3>
+      <div class="nums"><span><b>${num(u.n)}</b> ${u.n === 1 ? 'controllo' : 'controlli'}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>
+      <p class="spieg">Abbinamenti, articoli nuovi, PDF riletti e riordini degli articoli: non tolgono niente alle foto del bar.${b.abb.stato !== 'attivo' ? ` Con il servizio ${esc(b.abb.stato)} sono fermi.` : ''}</p>`;
 }
 function lettureBar(codice) {
   if (!UI.lett || UI.lett.codice !== codice) return '<p class="load" style="margin:16px 0">Carico le letture…</p>';
@@ -1081,6 +1100,7 @@ async function caricaLetture(codice) {
     const b = ST.bar.find(x => x.codice === codice);   // le foto del mese, fresche: intanto il bar può aver letto altre etichette
     if (b && r && r.uso) { b.usate = r.uso.n; b.costo = r.uso.costo; const m = $('#mese-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = meseBar(b); }
     if (b && r && r.aiuto) { b.aiuto = r.aiuto; const m = $('#ass-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = assBar(b); }
+    if (b && r && r.fatture) { b.fatture = r.fatture; const m = $('#fatt-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = fattBar(b); }
   } catch (e) { UI.lett = {codice, items: []}; toast(messaggioErrore(e), true); }
   const box = $('#lett-bar');   // solo l'elenco: il resto del foglio, e quello che stai scrivendo, non si tocca
   if (box && UI.sheet && UI.sheet.tipo === 'cliente' && UI.sheet.codice === codice) box.innerHTML = lettureBar(codice);
@@ -1126,7 +1146,7 @@ const AZ = {
   tab: el => { UI.tab = el.dataset.v; render(); window.scrollTo({top: 0}); },
   filtro: el => { UI.filtro = el.dataset.v; render(); },
   fLett: el => { UI.fLett = el.dataset.v; render(); },
-  claudeVista: el => { UI.claude = el.dataset.v === 'assistente' ? 'assistente' : 'letture'; render(); },
+  claudeVista: el => { UI.claude = ['assistente', 'fatture'].includes(el.dataset.v) ? el.dataset.v : 'letture'; render(); },
   'vai-cfg': () => { UI.tab = 'impostazioni'; render(); requestAnimationFrame(() => { const f = document.querySelector("[data-k='cl.tettoAiuto']"); if (f) { f.scrollIntoView({block: 'center'}); f.focus({preventScroll: true}); } }); },
   aggiorna: async el => { el.classList.add('busy'); await fai(null, 'stato'); el.classList.remove('busy'); if (UI.sheet && UI.sheet.tipo === 'cliente' && UI.sub === 'claude') caricaLetture(UI.sheet.codice); },
   chiave: () => apri({tipo: 'chiave'}),

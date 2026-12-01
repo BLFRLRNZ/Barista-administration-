@@ -287,6 +287,22 @@ try:
         check(pg.evaluate("document.activeElement.dataset.k") == "cl.tettoAiuto", "«Cambia le domande al mese» porta al campo nelle impostazioni")
         pg.click("[data-act=tab][data-v=letture]"); pg.click(".claude-seg [data-v=letture]")
 
+        # ---------- Claude → Fatture: i controlli delle fatture dei bar, a parte dalle foto ----------
+        controllo = lambda c: post("/macros/s/PROVA/exec", json.dumps({"codice": c, "cosa": "fatture", "modo": "righe", "righe": [{"i": 0, "descr": "FARINA 00 SACCO 25KG", "qta": 1, "um": "PZ"}], "articoli": [{"id": "a1", "nome": "Farina 00", "unita": "kg"}]}))
+        foto_prima = testo(pg, ".hero")
+        for _ in range(2): check(controllo(cP).get("ok"), "un controllo di fattura del bar passa dal ponte")
+        pg.click("[data-act=aggiorna]:visible"); attendi(pg)
+        check(testo(pg, ".hero") == foto_prima and pg.locator("#app .list").first.locator(".row", has_text="Fattura controllata").count() == 0, "in Letture restano le foto: i controlli delle fatture no")
+        pg.click(".claude-seg [data-v=fatture]")
+        check("2 controlli di fatture" in testo(pg, ".hero") and "non tolgono niente alle foto" in testo(pg, ".ass-stato"), f"Fatture: 2 controlli nel mese ({testo(pg, '.hero')})")
+        r = pg.locator("#app .row[data-sub=claude]")
+        check(r.count() == 1 and "2 controlli" in T(r.inner_text()) and pg.locator("#app .col").nth(1).locator(".row").count() == 2 and "Fatto" in testo(pg, "#app .col:nth-child(2)"), "bar per bar e gli ultimi controlli")
+        pg.screenshot(path=str(DIR / "12b_fatture.png"), style=SENZA_TOAST)
+        r.click(); pg.wait_for_selector("#sheet #fatt-bar"); attendi(pg)
+        check("2 controlli" in testo(pg, "#sheet #fatt-bar"), "nella scheda del bar: i controlli delle fatture del mese")
+        pg.keyboard.press("Escape")
+        pg.click("[data-act=tab][data-v=letture]"); pg.click(".claude-seg [data-v=letture]")
+
         # ---------- tanti clienti: ricerca ed eliminazione ----------
         for n in ["Bar Sport", "Caffè del Corso", "Bar Duomo"]: cliente(n)
         pg.click("[data-act=tab][data-v=clienti]"); pg.click("[data-act=aggiorna]:visible"); attendi(pg)

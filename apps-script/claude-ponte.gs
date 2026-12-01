@@ -11,6 +11,9 @@
  *   foto del mese di ogni bar e segna ogni lettura nel foglio «Letture»;
  * - fa parlare l'assistente dell'app del bar: risponde sull'app e sul lavoro del bar, legge i dati con gli strumenti
  *   dell'app (girano sul telefono del bar) e prepara i moduli da confermare; conta le domande del mese di ogni bar;
+ * - controlla con Claude le fatture che il bar importa: abbina le righe agli articoli, propone gli articoli nuovi e le
+ *   conversioni per il magazzino, segnala quello che non torna, rilegge i PDF; e propone come riordinare gli articoli.
+ *   Questi controlli non tolgono niente al bar: si contano a parte e il pannello li fa vedere, con il costo;
  * - ha un pannello: aprendo l'URL dell'app web con il tuo account Google gestisci tutto da lì; ogni mattina, se vuoi,
  *   ti manda per email scadenze e ritardi. A chiunque altro lo stesso indirizzo risponde soltanto che il ponte c'è;
  * - risponde all'app della console sul telefono e sull'iPad (Barista Flow Admin, su GitHub Pages): ogni dispositivo si
@@ -38,7 +41,9 @@ var ABBINA_MINUTI = 10, ABBINA_ERRORI = 5;          // il codice per collegare l
 var MAX_DISPOSITIVI = 12;                           // dispositivi collegati all'app: oltre, il meno usato lascia il posto
 var GIRI_AIUTO = 6;                                 // chiamate a Claude per domanda, al massimo: ogni strumento usato è un giro
 var MAX_AIUTO = 300000;                             // grandezza massima di una richiesta all'assistente (caratteri)
-var VERSIONE = 9;
+var MAX_FATTURE = 3000;                             // controlli delle fatture al mese per bar, al massimo: non è un tetto del bar, solo una sicura
+var MAX_RICH_FATTURE = 400000;                      // grandezza massima di un controllo delle fatture (caratteri)
+var VERSIONE = 10;
 
 var FOGLIO_BAR = 'Bar', FOGLIO_LETTURE = 'Letture', FOGLIO_PAGAMENTI = 'Pagamenti', FOGLIO_INTERVENTI = 'Interventi', FOGLIO_AVVISI = 'Avvisi';
 var TESTA_BAR = ['Bar', 'Codice', 'Servizio', 'Foto al mese', 'Foto nel mese', 'Ultima lettura', 'Note', 'Ragione sociale', 'Partita IVA',
@@ -72,6 +77,7 @@ function apriPannello() {
 // GET senza codice: al proprietario del ponte, entrato con il suo account Google, il pannello; agli altri solo che il ponte c'è.
 // POST (testo JSON): {codice, cosa: 'lotto' | 'articolo', foto: [{tipo, dati}], articolo, fornitore} legge l'etichetta;
 // {codice, cosa: 'assistente', sistema, strumenti, messaggi, domanda} è un giro dell'assistente.
+// {codice, cosa: 'fatture', modo: 'righe' | 'pdf' | 'riordino', ...} controlla una fattura o propone come riordinare gli articoli.
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.codice) {
@@ -81,7 +87,8 @@ function doGet(e) {
     var ta = tettoAiuto_();
     return json({ok: true, bar: b.nome, tetto: b.tetto, usate: b.usate, rimaste: Math.max(0, b.tetto - b.usate), versione: VERSIONE,
       lettura: b.abb.stato === 'attivo', servizio: perIlBar_(b.abb), avvisi: avvisiPer_(b.codice), contatto: imp_().contatto,
-      assistente: b.abb.stato === 'attivo' && ta > 0, assistenteTetto: ta, assistenteRimaste: Math.max(0, ta - usoAiuto_(b.codice).n)});
+      assistente: b.abb.stato === 'attivo' && ta > 0, assistenteTetto: ta, assistenteRimaste: Math.max(0, ta - usoAiuto_(b.codice).n),
+      fatture: b.abb.stato === 'attivo'});
   }
   if (proprietario_()) return paginaPannello_();
   return json({ok: true, servizio: 'barista-flow-claude', versione: VERSIONE,
@@ -93,6 +100,7 @@ function doPost(e) {
   if (p.cosa === 'abbina') return json(abbina_(p));         // l'app della console si collega con il codice di 6 cifre
   if (p.cosa === 'pannello') return json(pannelloApp_(p));  // l'app della console, già collegata: le stesse azioni del pannello
   if (p.cosa === 'assistente') return json(assistente_(p)); // l'assistente dell'app del bar
+  if (p.cosa === 'fatture') return json(fatture_(p));       // il controllo delle fatture e il riordino degli articoli
   return json(leggi(p));
 }
 function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -193,6 +201,148 @@ function contaAiuto_(b, domanda, costo) {   // come conta(): il costo va anche n
 }
 function segnaAiuto_(b, tin, tout, esito) {
   foglio(FOGLIO_LETTURE, TESTA_LETTURE).appendRow([new Date(), cella_(b.nome), b.codice, 'assistente', 0, tin, tout, costo_(tin, tout), cella_(String(esito).slice(0, 300))]);
+}
+
+/* ---------- le fatture del bar: abbinamenti, articoli nuovi, conversioni, PDF da rileggere, riordino degli articoli ----------
+   L'app manda le righe della fattura (o il testo del PDF) e l'elenco degli articoli del bar; Claude risponde con il JSON
+   dello schema e il ponte lo ripulisce: gli id devono essere quelli dell'elenco, i valori quelli ammessi. La persona
+   controlla e conferma nell'app. Non conta nel tetto del bar: si conta a parte (fatt|codice) e va nel costo del mese. */
+var REGOLE_FATTURE = [
+  'Lavori per Barista Flow, il gestionale di un bar con laboratorio. Ricevi le righe della fattura di un fornitore e l’elenco degli articoli del magazzino del bar (id, nome, unità, categoria, confezione, ultimo prezzo per unità). Rispondi solo con il JSON dello schema.',
+  'Per ogni riga (i):',
+  '- tipo «articolo» se è un articolo dell’elenco: in «articolo» il suo id, copiato dall’elenco. Deve essere lo stesso prodotto (stessa materia e stesso tipo): Farina 00 e Farina Manitoba, Cioccolato fondente 55% e 70%, Latte intero e Latte scremato sono articoli diversi. Marca o formato diversi dello stesso prodotto vanno bene.',
+  '- tipo «nuovo» se è merce che il bar usa o rivende e non c’è nell’elenco. In «nuovo»: nome pulito in italiano, con l’iniziale maiuscola e senza codici, quantità, lotti o scadenze (es. «Farina Manitoba W350», «Panna fresca 35%», «Acqua naturale 0,5 l»); categoria: materia (ingredienti per produrre), rivendita (venduto così com’è: bibite, acqua, snack confezionati), imballaggio (vaschette, sacchetti, bicchieri, tovaglioli); unita del magazzino: kg per quello che si pesa, l per i liquidi, pz per quello che si conta (anche bottiglie e lattine); confQta e confUnita: quanto contiene una confezione (es. 25 e kg, 500 e g, 6 e pz; 0 e pz se non si sa); conservazione: ambiente, frigo o freezer; allergeni: solo quelli certi dal nome (farina di grano: glutine; latte, burro, panna, formaggi: latte; uova; mandorle, nocciole, pistacchi: frutta_guscio); nel dubbio nessuno.',
+  '- tipo «non_merce» per trasporto, spese di consegna, cauzioni, contributi, sconti e abbuoni, servizi, attrezzature, prodotti per la pulizia, righe solo descrittive.',
+  '- fattore: quante unità del magazzino (kg, l o pz dell’articolo) fa 1 unità della riga (la sua unità di misura; se manca, una riga). Esempi: «FARINA 00 SACCO 25KG» in PZ, articolo in kg: 25. «PANNA 35% CT 6X0,5LT» in CT, articolo in l: 3. «LATTE LT 1» in LT, articolo in l: 1. «UOVA CF 30» in CF, articolo in pz: 30. «MASCARPONE 500G» in PZ, articolo in kg: 0,5. «ACQUA 0,5L CF 24» in CF, articolo in pz: 24, in l: 12. Il codice di un lotto (es. «LOTTO: CF2610») non è una confezione. Per «non_merce» 0.',
+  '- lotto e scadenza: solo se scritti nella descrizione (scadenza come AAAA-MM-GG), altrimenti vuoti.',
+  '- nota: breve, solo se qualcosa non torna (prezzo per unità molto diverso dall’ultimo dell’articolo, quantità strana, abbinamento incerto); altrimenti vuota.',
+  '- sicuro: true solo se l’abbinamento e il fattore sono chiari.',
+  'documento: merce true se è una fattura di merce per il bar (alimenti, bevande, imballaggi); false se è di servizi, utenze, affitto, consulenze, attrezzature o altro, e in nota il perché.'
+].join('\n');
+var REGOLE_PDF = 'Il testo viene da un PDF di fattura, letto riga per riga (le colonne sono separate da due spazi). Prima ricostruisci la fattura: in documento numero, data (AAAA-MM-GG), fornitore (chi emette la fattura, non il cliente), piva del fornitore (solo cifre), imponibile e totale; in righe ogni riga di merce o di spesa con descrizione, codice, quantità, unità di misura come scritta (PZ, KG, CT…), prezzo unitario e importo della riga senza IVA (0 se non c’è). Non inventare righe: se un dato manca, 0 o vuoto. Poi per ogni riga fai l’abbinamento come sopra.';
+var REGOLE_RIORDINO = [
+  'Lavori per Barista Flow, il gestionale di un bar con laboratorio. Ricevi l’elenco degli articoli del magazzino del bar e proponi come metterlo in ordine. Rispondi solo con il JSON dello schema; al massimo 80 proposte, le più utili prima.',
+  '- tipo «unisci» per due articoli che sono lo stesso prodotto scritto in due modi (es. «Farina 00» e «FARINA TIPO 00»): id è quello da togliere, in è quello che resta (di solito quello con più acquisti o ricette). Solo con la stessa unità.',
+  '- tipo «modifica» per sistemare un articolo: in cambia i campi da cambiare (nome, categoria, unita, confezione, conservazione, allergeni) e in campi i valori nuovi; i campi che non cambi copiali uguali. Nome pulito in italiano, iniziale maiuscola, senza codici, lotti o quantità d’acquisto (la confezione va nei suoi campi). Categoria: materia, rivendita o imballaggio. unita solo se l’articolo non è bloccato. allergeni: aggiungi solo quelli certi dal nome che mancano, non toglierne mai.',
+  'motivo: una frase breve che spiega la proposta. Se l’elenco è già in ordine, nessuna proposta.'
+].join('\n');
+var SCHEMA_NUOVO = {type: 'object', additionalProperties: false, required: ['nome', 'categoria', 'unita', 'confQta', 'confUnita', 'conservazione', 'allergeni'], properties: {
+  nome: {type: 'string'}, categoria: {type: 'string', enum: ['materia', 'rivendita', 'imballaggio']}, unita: {type: 'string', enum: ['kg', 'l', 'pz']},
+  confQta: {type: 'number'}, confUnita: {type: 'string', enum: ['kg', 'g', 'l', 'ml', 'pz']}, conservazione: {type: 'string', enum: ['ambiente', 'frigo', 'freezer']},
+  allergeni: {type: 'array', items: {type: 'string', enum: ALLERGENI}}}};
+var CAMPI_ABBINA = {tipo: {type: 'string', enum: ['articolo', 'nuovo', 'non_merce']}, articolo: {type: 'string', description: 'id dall’elenco per tipo articolo, altrimenti vuoto'},
+  nuovo: SCHEMA_NUOVO, fattore: {type: 'number'}, lotto: {type: 'string'}, scadenza: {type: 'string', description: 'AAAA-MM-GG oppure vuoto'}, nota: {type: 'string'}, sicuro: {type: 'boolean'}};
+var RICHIESTI_ABBINA = ['tipo', 'articolo', 'nuovo', 'fattore', 'lotto', 'scadenza', 'nota', 'sicuro'];
+function schemaFatture_(modo) {
+  if (modo === 'riordino') return {type: 'object', additionalProperties: false, required: ['proposte'], properties: {proposte: {type: 'array', items: {type: 'object', additionalProperties: false,
+    required: ['tipo', 'id', 'in', 'cambia', 'campi', 'motivo'], properties: {tipo: {type: 'string', enum: ['unisci', 'modifica']}, id: {type: 'string'}, in: {type: 'string', description: 'per unisci: l’id che resta; altrimenti vuoto'},
+      cambia: {type: 'array', items: {type: 'string', enum: ['nome', 'categoria', 'unita', 'confezione', 'conservazione', 'allergeni']}}, campi: SCHEMA_NUOVO, motivo: {type: 'string'}}}}}};
+  var riga = {type: 'object', additionalProperties: false, required: (modo === 'pdf' ? ['descr', 'codice', 'qta', 'um', 'prezzo', 'totale'] : ['i']).concat(RICHIESTI_ABBINA), properties: {}};
+  if (modo === 'pdf') { riga.properties.descr = {type: 'string'}; riga.properties.codice = {type: 'string'}; riga.properties.qta = {type: 'number'}; riga.properties.um = {type: 'string'}; riga.properties.prezzo = {type: 'number'}; riga.properties.totale = {type: 'number'}; }
+  else riga.properties.i = {type: 'number'};
+  for (var k in CAMPI_ABBINA) riga.properties[k] = CAMPI_ABBINA[k];
+  var doc = {type: 'object', additionalProperties: false, required: ['merce', 'nota'], properties: {merce: {type: 'boolean'}, nota: {type: 'string'}}};
+  if (modo === 'pdf') { doc.required = doc.required.concat(['numero', 'data', 'fornitore', 'piva', 'imponibile', 'totale']);
+    doc.properties.numero = {type: 'string'}; doc.properties.data = {type: 'string'}; doc.properties.fornitore = {type: 'string'}; doc.properties.piva = {type: 'string'}; doc.properties.imponibile = {type: 'number'}; doc.properties.totale = {type: 'number'}; }
+  return {type: 'object', additionalProperties: false, required: ['documento', 'righe'], properties: {documento: doc, righe: {type: 'array', items: riga}}};
+}
+function fatture_(p) {
+  var b = trovaBar(p.codice);
+  if (b.errore) return {ok: false, errore: b.errore};
+  if (b.abb.stato !== 'attivo') return {ok: false, errore: b.abb.stato};   // limitato o sospeso: come la lettura
+  var modo = ['righe', 'pdf', 'riordino'].indexOf(p.modo) >= 0 ? p.modo : '', art = Array.isArray(p.articoli) ? p.articoli : [];
+  var righe = Array.isArray(p.righe) ? p.righe : [], testo = Array.isArray(p.testo) ? p.testo : [];
+  if (!modo || art.length > 2000 || righe.length > 300 || testo.length > 3000 || JSON.stringify(p).length > MAX_RICH_FATTURE
+    || (modo === 'righe' && !righe.length) || (modo === 'pdf' && !testo.length) || (modo === 'riordino' && art.length < 2)) return {ok: false, errore: 'richiesta'};
+  if (usoFatture_(b.codice).n >= MAX_FATTURE) return {ok: false, errore: 'tetto'};
+  var dati = {articoli: art.map(function (a) { return a && typeof a === 'object' ? a : null; }).filter(Boolean)};
+  if (modo !== 'riordino') {
+    dati.fornitore = p.fornitore && typeof p.fornitore === 'object' ? {nome: String(p.fornitore.nome || '').slice(0, 120), piva: String(p.fornitore.piva || '').slice(0, 30)} : {};
+    if (modo === 'righe') dati.righe = righe; else dati.testo = testo.map(function (x) { return String(x).slice(0, 400); });
+  }
+  var c = imp_(), sis = modo === 'riordino' ? REGOLE_RIORDINO : REGOLE_FATTURE + (modo === 'pdf' ? '\n' + REGOLE_PDF : '');
+  var r = chiama({model: c.modello, max_tokens: 16000, system: sis, output_config: {effort: c.impegno, format: {type: 'json_schema', schema: schemaFatture_(modo)}},
+    messages: [{role: 'user', content: JSON.stringify(dati)}]});
+  var cosa = modo === 'riordino' ? 'riordino' : 'fatture';
+  if (!r.ok) { segnaFatture_(b, cosa, 0, 0, r.errore + (r.messaggio ? ' · ' + r.messaggio : '')); return {ok: false, errore: r.errore}; }
+  var j = r.j, u = j.usage || {}, tin = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), tout = u.output_tokens || 0;
+  contaFatture_(b, costo_(tin, tout));
+  if (j.stop_reason === 'refusal') { segnaFatture_(b, cosa, tin, tout, 'rifiuto'); return {ok: false, errore: 'rifiuto'}; }
+  if (j.stop_reason === 'max_tokens') { segnaFatture_(b, cosa, tin, tout, 'risposta troncata'); return {ok: false, errore: 'claude'}; }
+  var txt = (j.content || []).filter(function (x) { return x && x.type === 'text'; }).map(function (x) { return x.text; }).join(''), d = null;
+  try { d = JSON.parse(txt); } catch (err) { d = null; }
+  if (!d || typeof d !== 'object') { segnaFatture_(b, cosa, tin, tout, 'risposta non leggibile'); return {ok: false, errore: 'claude'}; }
+  var ids = {}; dati.articoli.forEach(function (a) { ids[String(a.id)] = a; });
+  var out = modo === 'riordino' ? {proposte: pulisciRiordino_(d, ids)} : pulisciFatture_(d, ids, modo, righe);
+  segnaFatture_(b, cosa, tin, tout, modo === 'riordino' ? 'ok · ' + out.proposte.length + ' proposte' : 'ok · ' + out.righe.length + (out.righe.length === 1 ? ' riga' : ' righe') + (modo === 'pdf' ? ' dal PDF' : ''));
+  return merge({ok: true}, out);
+}
+function numF_(x) { var n = Number(x); return isFinite(n) ? n : 0; }
+function nuovoF_(n) {
+  n = n && typeof n === 'object' ? n : {};
+  var one = function (v, ok, d) { return ok.indexOf(v) >= 0 ? v : d; };
+  return {nome: String(n.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80), categoria: one(n.categoria, ['materia', 'rivendita', 'imballaggio'], 'materia'), unita: one(n.unita, ['kg', 'l', 'pz'], 'kg'),
+    confQta: numF_(n.confQta) > 0 ? Math.round(numF_(n.confQta) * 1e6) / 1e6 : 0, confUnita: one(n.confUnita, ['kg', 'g', 'l', 'ml', 'pz'], 'pz'),
+    conservazione: one(n.conservazione, ['ambiente', 'frigo', 'freezer'], 'ambiente'), allergeni: alg(n.allergeni)};
+}
+function pulisciFatture_(d, ids, modo, righe) {
+  var doc = d.documento && typeof d.documento === 'object' ? d.documento : {}, presi = {}, out = [];
+  (Array.isArray(d.righe) ? d.righe : []).slice(0, 300).forEach(function (x) {
+    if (!x || typeof x !== 'object') return;
+    var i = Math.round(numF_(x.i));
+    if (modo === 'righe') { if (presi[i] || !righe.some(function (r) { return r && Math.round(numF_(r.i)) === i; })) return; presi[i] = true; }
+    var tipo = ['articolo', 'nuovo', 'non_merce'].indexOf(x.tipo) >= 0 ? x.tipo : 'nuovo', id = String(x.articolo || '');
+    if (tipo === 'articolo' && !ids[id]) tipo = 'nuovo';   // un id che non c'è: meglio proporre un articolo nuovo
+    var r = {tipo: tipo, articolo: tipo === 'articolo' ? id : '', nuovo: tipo === 'nuovo' ? nuovoF_(x.nuovo) : null, fattore: tipo === 'non_merce' ? 0 : Math.max(0, numF_(x.fattore)),
+      lotto: String(x.lotto || '').trim().slice(0, 40), scadenza: dataVera(x.scadenza) ? String(x.scadenza) : '', nota: String(x.nota || '').replace(/\s+/g, ' ').trim().slice(0, 200), sicuro: x.sicuro === true};
+    if (tipo === 'nuovo' && !r.nuovo.nome) r.nuovo.nome = String(x.descr || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (modo === 'pdf') { r.descr = String(x.descr || '').replace(/\s+/g, ' ').trim().slice(0, 200); r.codice = String(x.codice || '').trim().slice(0, 40); r.qta = numF_(x.qta); r.um = String(x.um || '').trim().slice(0, 10); r.prezzo = numF_(x.prezzo); r.totale = numF_(x.totale); }
+    else r.i = i;
+    out.push(r);
+  });
+  var documento = {merce: doc.merce !== false, nota: String(doc.nota || '').replace(/\s+/g, ' ').trim().slice(0, 300)};
+  if (modo === 'pdf') { documento.numero = String(doc.numero || '').trim().slice(0, 40); documento.data = dataVera(doc.data) ? String(doc.data) : ''; documento.fornitore = String(doc.fornitore || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    documento.piva = String(doc.piva || '').replace(/\D/g, '').slice(0, 16); documento.imponibile = numF_(doc.imponibile); documento.totale = numF_(doc.totale); }
+  return {documento: documento, righe: out};
+}
+function pulisciRiordino_(d, ids) {
+  var out = [], tolti = {};
+  (Array.isArray(d.proposte) ? d.proposte : []).slice(0, 80).forEach(function (x) {
+    if (!x || typeof x !== 'object' || !ids[String(x.id)] || tolti[String(x.id)]) return;
+    var id = String(x.id), a = ids[id], motivo = String(x.motivo || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (x.tipo === 'unisci') {
+      var dove = String(x['in'] || ''), b = ids[dove];
+      if (!b || dove === id || tolti[dove] || String(a.unita) !== String(b.unita)) return;   // solo fra articoli con la stessa unità
+      tolti[id] = true; out.push({tipo: 'unisci', id: id, 'in': dove, motivo: motivo}); return;
+    }
+    if (x.tipo !== 'modifica') return;
+    var campi = nuovoF_(x.campi), cambia = (Array.isArray(x.cambia) ? x.cambia : []).filter(function (k, i, z) { return ['nome', 'categoria', 'unita', 'confezione', 'conservazione', 'allergeni'].indexOf(k) >= 0 && z.indexOf(k) === i; });
+    if (a.bloccato) cambia = cambia.filter(function (k) { return k !== 'unita'; });   // con lotti o ricette l'unità non si cambia
+    if (cambia.indexOf('nome') >= 0 && !campi.nome) cambia = cambia.filter(function (k) { return k !== 'nome'; });
+    if (!cambia.length) return;
+    out.push({tipo: 'modifica', id: id, cambia: cambia, campi: campi, motivo: motivo});
+  });
+  return out;
+}
+function usoFatture_(c) {   // controlli delle fatture e riordini del bar nel mese in corso, con il loro costo
+  var x; try { x = JSON.parse(PropertiesService.getScriptProperties().getProperty('fatt|' + c) || '{}') || {}; } catch (e) { x = {}; }
+  return x.mese === mese() ? {n: Number(x.n) || 0, costo: Number(x.costo) || 0} : {n: 0, costo: 0};
+}
+function contaFatture_(b, costo) {   // come contaAiuto_: il costo va anche nel mese del bar e nei totali; il tetto delle foto non si tocca
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var pr = PropertiesService.getScriptProperties(), m = mese(), u = usoFatture_(b.codice), co = Number(costo) || 0;
+    u.n += 1; u.costo = tondo_(u.costo + co);
+    pr.setProperty('fatt|' + b.codice, JSON.stringify({mese: m, n: u.n, costo: u.costo}));
+    var f = usoRec_(pr, b.codice); pr.setProperty('uso|' + b.codice, JSON.stringify({mese: m, n: f.n, costo: tondo_(f.costo + co)}));
+    var tot = mesiRec_(pr), t = tot[m] || {f: 0, c: 0, l: 0};
+    t.c = tondo_(t.c + co); t.fz = (t.fz || 0) + 1; t.fzc = tondo_((t.fzc || 0) + co); tot[m] = t;
+    pr.setProperty('MESI', JSON.stringify(tot));
+    return u.n;
+  } finally { lock.releaseLock(); }
+}
+function segnaFatture_(b, cosa, tin, tout, esito) {
+  foglio(FOGLIO_LETTURE, TESTA_LETTURE).appendRow([new Date(), cella_(b.nome), b.codice, cosa, 0, tin, tout, costo_(tin, tout), cella_(String(esito).slice(0, 300))]);
 }
 
 function richiesta(p, cosa) {
@@ -479,7 +629,7 @@ function azione_(azione, dati) {
     case 'togli-intervento': return togli_(FOGLIO_INTERVENTI, d.id);
     case 'avviso': return salvaAvviso_(d);
     case 'togli-avviso': return togli_(FOGLIO_AVVISI, d.id);
-    case 'letture': var lc = codiceValido_(d.codice); return {ok: true, letture: ultimeLetture_(lc, 25, 'foto'), uso: lc ? usoRec_(PropertiesService.getScriptProperties(), lc) : null, aiuto: lc ? usoAiuto_(lc) : null};
+    case 'letture': var lc = codiceValido_(d.codice); return {ok: true, letture: ultimeLetture_(lc, 25, 'foto'), uso: lc ? usoRec_(PropertiesService.getScriptProperties(), lc) : null, aiuto: lc ? usoAiuto_(lc) : null, fatture: lc ? usoFatture_(lc) : null};
     case 'riepilogo': return provaRiepilogo_();
     case 'abbina': return nuovoAbbinamento_();
     case 'dispositivi': return {ok: true, dispositivi: elencoDispositivi_(PropertiesService.getScriptProperties())};   // mentre il codice è a schermo
@@ -498,12 +648,12 @@ function stato_() {
     imp: imp_(), predefinite: PREDEFINITE, oggi: o, mese: o.slice(0, 7),
     bar: elencoBar_().map(function (b) {
       var u = usoRec_(pr, b.codice);
-      b.usate = u.n; b.costo = u.costo; b.aiuto = usoAiuto_(b.codice); b.abb = abbonamento_(b, pagatoFino_(b.codice, pag), o); b.visto = vistoRec_(pr, b.codice);
+      b.usate = u.n; b.costo = u.costo; b.aiuto = usoAiuto_(b.codice); b.fatture = usoFatture_(b.codice); b.abb = abbonamento_(b, pagatoFino_(b.codice, pag), o); b.visto = vistoRec_(pr, b.codice);
       b.prossimo = b.piano && b.canone > 0 ? {importo: b.canone, fino: prossimoFino_(b, b.abb.coperto)} : null;   // il canone da registrare
       delete b.riga; return b;
     }),
     pagamenti: pag.map(senzaRiga_), interventi: interventi_().map(senzaRiga_), avvisi: avvisi_().map(senzaRiga_),
-    mesi: mesi_(pr), letture: ultimeLetture_('', 30, 'foto'), domande: ultimeLetture_('', 30, 'assistente'), tettoAiuto: tettoAiuto_(), riepilogo: orologio_() ? 'attivo' : '',
+    mesi: mesi_(pr), letture: ultimeLetture_('', 30, 'foto'), domande: ultimeLetture_('', 30, 'assistente'), fatture: ultimeLetture_('', 30, 'fatture'), tettoAiuto: tettoAiuto_(), riepilogo: orologio_() ? 'attivo' : '',
     app: APP, dispositivi: elencoDispositivi_(pr)
   };
 }
@@ -768,7 +918,7 @@ function salvaAvviso_(d) {
 }
 
 /* letture e mesi */
-function ultimeLetture_(codice, n, solo) {   // codice: solo quel bar, comprese le letture fatte con i suoi codici di prima; solo: 'foto' o 'assistente'
+function ultimeLetture_(codice, n, solo) {   // codice: solo quel bar, comprese le letture fatte con i suoi codici di prima; solo: 'foto', 'assistente' o 'fatture'
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FOGLIO_LETTURE), last = sh ? sh.getLastRow() : 0;
   if (last < 2) return [];
   var codici = codice ? [codice].concat(precedenti_(PropertiesService.getScriptProperties(), codice)) : [];
@@ -776,7 +926,8 @@ function ultimeLetture_(codice, n, solo) {   // codice: solo quel bar, comprese 
   for (var i = v.length - 1; i >= 0 && r.length < n; i--) {
     var x = v[i];
     if (codice && codici.indexOf(String(x[2] || '').trim().toUpperCase()) < 0) continue;
-    if (solo && (solo === 'assistente') !== (String(x[3] || '') === 'assistente')) continue;
+    var tipo = String(x[3] || ''), di = tipo === 'assistente' ? 'assistente' : tipo === 'fatture' || tipo === 'riordino' ? 'fatture' : 'foto';
+    if (solo && solo !== di) continue;
     r.push({t: x[0] && typeof x[0].getTime === 'function' ? x[0].getTime() : null, bar: String(x[1] || ''), codice: String(x[2] || ''), cosa: String(x[3] || ''),
       foto: Number(x[4]) || 0, tin: Number(x[5]) || 0, tout: Number(x[6]) || 0, costo: Number(x[7]) || 0, esito: String(x[8] || '')});
   }
@@ -786,7 +937,7 @@ function precedenti_(pr, c) { var x; try { x = JSON.parse(pr.getProperty('prima|
 function mesiRec_(pr) { var x; try { x = JSON.parse(pr.getProperty('MESI') || '{}') || {}; } catch (e) { x = {}; } return x; }
 function mesi_(pr) {
   var x = mesiRec_(pr);
-  return Object.keys(x).sort().reverse().slice(0, 12).map(function (m) { var t = x[m] || {}; return {mese: m, foto: Number(t.f) || 0, costo: Number(t.c) || 0, letture: Number(t.l) || 0, domande: Number(t.a) || 0, costoAssistente: Number(t.ac) || 0}; });
+  return Object.keys(x).sort().reverse().slice(0, 12).map(function (m) { var t = x[m] || {}; return {mese: m, foto: Number(t.f) || 0, costo: Number(t.c) || 0, letture: Number(t.l) || 0, domande: Number(t.a) || 0, costoAssistente: Number(t.ac) || 0, fatture: Number(t.fz) || 0, costoFatture: Number(t.fzc) || 0}; });
 }
 
 /* ---------- il riepilogo del mattino, per email ---------- */
@@ -810,7 +961,7 @@ function riepilogo_() {
   });
   r.fatturare = st.interventi.filter(function (x) { return x.stato === 'da fatturare'; });
   var ieri = Date.now() - 864e5;
-  r.gravi = st.letture.concat(st.domande || []).filter(function (x) { return x.t > ieri && /^(crediti|chiave_api)\b/.test(x.esito); }).sort(function (a, b) { return b.t - a.t; });
+  r.gravi = st.letture.concat(st.domande || [], st.fatture || []).filter(function (x) { return x.t > ieri && /^(crediti|chiave_api)\b/.test(x.esito); }).sort(function (a, b) { return b.t - a.t; });
   r.cose = r.ritardo.length + r.limitati.length + r.sospesi.length + r.scadenze.length + r.cambiano.length + r.gravi.length;
   var parti = [];
   if (r.gravi.length) parti.push('problemi con Claude');
@@ -2129,7 +2280,7 @@ var PANNELLO = [
 "}",
 "function avvisiGravi() {",
 "  if (!ST.chiave.impostata) return ST.bar.length ? `<div class=\"alert\">${I.alert}<div><b>Manca la chiave API</b><p>Senza chiave i bar non possono leggere le etichette con Claude.</p><button type=\"button\" class=\"btn sm dan\" data-act=\"chiave\">Imposta la chiave</button></div></div>` : '';",
-"  for (const x of [...ST.letture, ...(ST.domande || [])].sort((a, b) => b.t - a.t)) {   // dalla più recente: un errore grave conta solo se dopo non c'è stata una lettura riuscita",
+"  for (const x of [...ST.letture, ...(ST.domande || []), ...(ST.fatture || [])].sort((a, b) => b.t - a.t)) {   // dalla più recente: un errore grave conta solo se dopo non c'è stata una lettura riuscita",
 "    const k = x.esito.split(' · ')[0];",
 "    if (k === 'ok' || k === 'etichetta non leggibile') break;",
 "    if (k === 'crediti') return `<div class=\"alert\">${I.alert}<div><b>I crediti di Claude sono finiti</b><p>Le letture si fermano per tutti i bar finché non ricarichi dalla Console di Claude. Ultimo tentativo: ${esc(quando(x.t))}.</p></div></div>`;",
@@ -2219,13 +2370,25 @@ var PANNELLO = [
 "  return {cls, lbl, det: i >= 0 ? e.slice(i + 3) : '', ok: k === 'ok'};",
 "}",
 "function righeLetture(L, conBar) {",
-"  return `<div class=\"list\">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente'; return `<div class=\"row ro\">",
-"    <span class=\"m\"><b>${esc(conBar ? x.bar || x.codice : ass ? 'Assistente' : x.cosa)}</b><span>${ass ? (conBar ? 'Assistente' : 'Un giro') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>",
-"    <span class=\"s\"><span class=\"t\">${esc(quando(x.t))}</span><span class=\"chip ${e.cls}\">${esc(ass && e.ok ? 'Risposta' : e.lbl)}</span></span></div>`; }).join('')}</div>`;",
+"  return `<div class=\"list\">${L.map(x => { const e = esito(x.esito), ass = x.cosa === 'assistente', fz = x.cosa === 'fatture' || x.cosa === 'riordino', cosa = x.cosa === 'riordino' ? 'Riordino degli articoli' : fz ? 'Fattura controllata' : x.cosa; return `<div class=\"row ro\">",
+"    <span class=\"m\"><b>${esc(conBar ? x.bar || x.codice : ass ? 'Assistente' : cosa)}</b><span>${ass ? (conBar ? 'Assistente' : 'Un giro') : fz ? (conBar ? esc(cosa) : 'Con Claude') : `${conBar ? esc(x.cosa) + ' · ' : ''}${num(x.foto)} foto`}${x.costo ? ' · ' + dollari(x.costo) : ''}</span>${e.det ? `<small>${esc(e.det)}</small>` : ''}</span>",
+"    <span class=\"s\"><span class=\"t\">${esc(quando(x.t))}</span><span class=\"chip ${e.cls}\">${esc((ass || fz) && e.ok ? (ass ? 'Risposta' : 'Fatto') : e.lbl)}</span></span></div>`; }).join('')}</div>`;",
 "}",
-"/* Claude: le letture delle etichette e l'assistente dei bar, divise con i due pulsanti in alto */",
-"const segClaude = () => `<div class=\"seg claude-seg\" role=\"group\" aria-label=\"Claude\">${[['letture', 'Letture'], ['assistente', 'Assistente']].map(([v, t]) => `<button type=\"button\" data-act=\"claudeVista\" data-v=\"${v}\" aria-pressed=\"${UI.claude === v}\">${t}</button>`).join('')}</div>`;",
-"function vistaClaude() { return UI.claude === 'assistente' ? vistaAssistente() : vistaLetture(); }",
+"/* Claude: le letture delle etichette, l'assistente e le fatture dei bar, divise con i pulsanti in alto */",
+"const segClaude = () => `<div class=\"seg claude-seg\" role=\"group\" aria-label=\"Claude\">${[['letture', 'Letture'], ['assistente', 'Assistente'], ['fatture', 'Fatture']].map(([v, t]) => `<button type=\"button\" data-act=\"claudeVista\" data-v=\"${v}\" aria-pressed=\"${UI.claude === v}\">${t}</button>`).join('')}</div>`;",
+"function vistaClaude() { return UI.claude === 'assistente' ? vistaAssistente() : UI.claude === 'fatture' ? vistaFatture() : vistaLetture(); }",
+"function vistaFatture() {",
+"  const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, Z = ST.fatture || [];",
+"  const usati = ST.bar.filter(b => b.fatture && b.fatture.n).sort((a, b) => b.fatture.n - a.fatture.n || b.fatture.costo - a.fatture.costo);",
+"  const riga = b => `<button type=\"button\" class=\"row\" data-act=\"apri\" data-c=\"${esc(b.codice)}\" data-sub=\"claude\"><span class=\"m\"><b>${esc(b.nome || b.codice)}</b><span>${num(b.fatture.n)} ${b.fatture.n === 1 ? 'controllo' : 'controlli'} · ${dollari(b.fatture.costo)}</span></span><span class=\"s\">${I.chev}</span></button>`;",
+"  const mesi = ST.mesi.filter(m => m.fatture || m.costoFatture);",
+"  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.fatture || 0)} <span>${tot.fatture === 1 ? 'fattura controllata' : 'controlli di fatture'}</span>`, `<b>${dollari(tot.costoFatture || 0)}</b> stimati, circa ${euro((tot.costoFatture || 0) * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}",
+"    <section class=\"card ass-stato\"><h3>Come funziona</h3><p class=\"spieg\">Quando un bar apre una fattura da importare, Claude abbina le righe nuove agli articoli, propone gli articoli che mancano e le conversioni per il magazzino, segnala prezzi e quantità che non tornano e rilegge i PDF che l’app non ha letto bene. Su richiesta del bar propone anche come riordinare gli articoli. Il bar conferma sempre prima di importare. Questi controlli non tolgono niente alle foto del bar: si contano qui, con il costo.</p></section>",
+"    <div class=\"colonne largo\"><div class=\"col\"><h2>Questo mese, bar per bar</h2>${usati.length ? `<div class=\"list\">${usati.map(riga).join('')}</div>` : '<p class=\"empty\">Nessun bar ha ancora controllato fatture questo mese.</p>'}",
+"      ${mesi.length ? `<h2>Mese per mese</h2><div class=\"list\">${mesi.map(m => `<div class=\"row ro\"><span class=\"m\"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.fatture)} ${m.fatture === 1 ? 'controllo' : 'controlli'}</span></span><span class=\"s\"><b>${dollari(m.costoFatture)}</b></span></div>`).join('')}</div>` : ''}</div>",
+"      <div class=\"col\"><h2>Ultimi controlli</h2>${Z.length ? righeLetture(Z, true) : '<p class=\"empty\">Ancora niente. Compariranno qui appena un bar apre una fattura da importare.</p>'}</div></div>",
+"    <p class=\"hint\" style=\"margin-top:14px\">Le fatture non si salvano qui: nel foglio «Letture» restano solo il bar, quante righe, i token e il costo stimato.</p>`;",
+"}",
 "function vistaAssistente() {",
 "  const tot = ST.mesi.find(m => m.mese === ST.mese) || {}, tetto = ST.tettoAiuto ?? ST.imp.tettoAiuto ?? 100, D = ST.domande || [];",
 "  const usati = ST.bar.filter(b => b.aiuto && (b.aiuto.n || b.aiuto.chiamate)).sort((a, b) => b.aiuto.n - a.aiuto.n || b.aiuto.costo - a.aiuto.costo);",
@@ -2244,8 +2407,8 @@ var PANNELLO = [
 "  const tot = ST.mesi.find(m => m.mese === ST.mese) || {foto: 0, costo: 0, letture: 0};",
 "  const L = ST.letture.filter(x => UI.fLett !== 'errori' || !esito(x.esito).ok);",
 "  const f = (v, t) => `<button type=\"button\" data-act=\"fLett\" data-v=\"${v}\" aria-pressed=\"${UI.fLett === v}\">${t}</button>`;",
-"  const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class=\"list\">${ST.mesi.map(m => `<div class=\"row ro\"><span class=\"m\"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class=\"s\"><b>${dollari(Math.max(0, m.costo - (m.costoAssistente || 0)))}</b></span></div>`).join('')}</div>` : '';",
-"  const cf = Math.max(0, (tot.costo || 0) - (tot.costoAssistente || 0));   // il costo delle sole foto: quello dell'assistente è nell'altra vista",
+"  const mesi = ST.mesi.length ? `<h2>Mese per mese</h2><div class=\"list\">${ST.mesi.map(m => `<div class=\"row ro\"><span class=\"m\"><b>${esc(nomeMese(m.mese))}</b><span>${num(m.foto)} foto in ${num(m.letture)} ${m.letture === 1 ? 'lettura' : 'letture'}</span></span><span class=\"s\"><b>${dollari(Math.max(0, m.costo - (m.costoAssistente || 0) - (m.costoFatture || 0)))}</b></span></div>`).join('')}</div>` : '';",
+"  const cf = Math.max(0, (tot.costo || 0) - (tot.costoAssistente || 0) - (tot.costoFatture || 0));   // il costo delle sole foto: assistente e fatture sono nelle altre viste",
 "  return `${hero(esc(nomeMese(ST.mese)), `${num(tot.foto)} <span>${tot.foto === 1 ? 'foto letta' : 'foto lette'}</span>`, `<b>${dollari(cf)}</b> stimati, circa ${euro(cf * ST.imp.cambio)}`)}${segClaude()}${avvisiGravi()}",
 "    <div class=\"colonne largo${mesi ? '' : ' uno'}\"><div class=\"col\"><div class=\"hd\"><h2>Ultime letture</h2><div class=\"seg sm\">${f('tutte', 'Tutte')}${f('errori', 'Errori')}</div></div>",
 "    ${L.length ? righeLetture(L, true) : `<p class=\"empty\">${UI.fLett === 'errori' ? 'Nessun errore fra le ultime letture.' : 'Ancora nessuna lettura. Compariranno qui appena un bar fotografa un’etichetta.'}</p>`}</div>",
@@ -2507,6 +2670,7 @@ var PANNELLO = [
 "function subClaude(b) {",
 "  return `<section class=\"card\" id=\"mese-bar\">${meseBar(b)}</section>",
 "    <section class=\"card\" id=\"ass-bar\">${assBar(b)}</section>",
+"    <section class=\"card\" id=\"fatt-bar\">${fattBar(b)}</section>",
 "    <section class=\"card\" id=\"cl\"><h3>Foto al mese</h3>",
 "      <label class=\"fld\"><span>Tetto di questo bar</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tetto\" value=\"${esc(b.tetto || '')}\" placeholder=\"${esc(ST.imp.tetto)}, il predefinito\" autocomplete=\"off\"></label>",
 "      <p class=\"err\" id=\"cl-err\" role=\"alert\"></p>",
@@ -2526,6 +2690,12 @@ var PANNELLO = [
 "  return `<h3>Assistente, questo mese</h3><span class=\"meter ${cls}\"><i style=\"width:${pct}%\"></i></span>",
 "      <div class=\"nums\"><span><b>${num(u.n)}</b> di ${num(t)} ${t === 1 ? 'domanda' : 'domande'}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>",
 "      ${b.abb.stato !== 'attivo' ? `<p class=\"spieg\" style=\"color:var(--red)\">Con il servizio ${esc(b.abb.stato)} l’assistente è fermo.</p>` : ''}`;",
+"}",
+"function fattBar(b) {   // i controlli delle fatture del bar nel mese: non hanno un tetto, contano il costo",
+"  const u = b.fatture || {n: 0, costo: 0};",
+"  return `<h3>Fatture controllate, questo mese</h3>",
+"      <div class=\"nums\"><span><b>${num(u.n)}</b> ${u.n === 1 ? 'controllo' : 'controlli'}</span><span><b>${dollari(u.costo)}</b> stimati</span></div>",
+"      <p class=\"spieg\">Abbinamenti, articoli nuovi, PDF riletti e riordini degli articoli: non tolgono niente alle foto del bar.${b.abb.stato !== 'attivo' ? ` Con il servizio ${esc(b.abb.stato)} sono fermi.` : ''}</p>`;",
 "}",
 "function lettureBar(codice) {",
 "  if (!UI.lett || UI.lett.codice !== codice) return '<p class=\"load\" style=\"margin:16px 0\">Carico le letture…</p>';",
@@ -2549,6 +2719,7 @@ var PANNELLO = [
 "    const b = ST.bar.find(x => x.codice === codice);   // le foto del mese, fresche: intanto il bar può aver letto altre etichette",
 "    if (b && r && r.uso) { b.usate = r.uso.n; b.costo = r.uso.costo; const m = $('#mese-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = meseBar(b); }",
 "    if (b && r && r.aiuto) { b.aiuto = r.aiuto; const m = $('#ass-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = assBar(b); }",
+"    if (b && r && r.fatture) { b.fatture = r.fatture; const m = $('#fatt-bar'); if (m && UI.sheet && UI.sheet.codice === codice) m.innerHTML = fattBar(b); }",
 "  } catch (e) { UI.lett = {codice, items: []}; toast(messaggioErrore(e), true); }",
 "  const box = $('#lett-bar');   // solo l'elenco: il resto del foglio, e quello che stai scrivendo, non si tocca",
 "  if (box && UI.sheet && UI.sheet.tipo === 'cliente' && UI.sheet.codice === codice) box.innerHTML = lettureBar(codice);",
@@ -2594,7 +2765,7 @@ var PANNELLO = [
 "  tab: el => { UI.tab = el.dataset.v; render(); window.scrollTo({top: 0}); },",
 "  filtro: el => { UI.filtro = el.dataset.v; render(); },",
 "  fLett: el => { UI.fLett = el.dataset.v; render(); },",
-"  claudeVista: el => { UI.claude = el.dataset.v === 'assistente' ? 'assistente' : 'letture'; render(); },",
+"  claudeVista: el => { UI.claude = ['assistente', 'fatture'].includes(el.dataset.v) ? el.dataset.v : 'letture'; render(); },",
 "  'vai-cfg': () => { UI.tab = 'impostazioni'; render(); requestAnimationFrame(() => { const f = document.querySelector(\"[data-k='cl.tettoAiuto']\"); if (f) { f.scrollIntoView({block: 'center'}); f.focus({preventScroll: true}); } }); },",
 "  aggiorna: async el => { el.classList.add('busy'); await fai(null, 'stato'); el.classList.remove('busy'); if (UI.sheet && UI.sheet.tipo === 'cliente' && UI.sub === 'claude') caricaLetture(UI.sheet.codice); },",
 "  chiave: () => apri({tipo: 'chiave'}),",
