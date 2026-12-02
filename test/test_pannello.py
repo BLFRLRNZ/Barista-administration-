@@ -265,6 +265,19 @@ try:
         check(imp["modello"] == "claude-sonnet-5-5" and imp["impegno"] == "medium" and imp["cambio"] == 0.9 and imp["tettoAiuto"] == 60 and imp["limitaDopo"] == 25, "Claude: modello, impegno, cambio e domande all'assistente salvati, le regole restano")
         pg.screenshot(path=str(DIR / "09_impostazioni.png"), full_page=True, style=SENZA_TOAST)
 
+        # ---------- il ponte si aggiorna dalla console: lo scarica lui da GitHub ----------
+        VP = int(re.search(r"^var VERSIONE = (\d+);", (ROOT / "apps-script" / "claude-ponte.gs").read_text(encoding="utf-8"), re.M).group(1))
+        check(f"Versione {VP}." in testo(pg, "#cfg-ponte") and pg.locator("#cfg-ponte [data-act=aggiorna-ponte]").inner_text().strip() == "Controlla se c’è una versione nuova", "Impostazioni: il ponte, la sua versione e «Controlla se c’è una versione nuova»")
+        clic(pg, "#cfg-ponte [data-act=aggiorna-ponte]")
+        check("scaricare la versione nuova" in toast(pg), "GitHub non risponde: lo dice")
+        ctl("/__pubblica", re.sub(r"^var VERSIONE = \d+;", f"var VERSIONE = {VP + 1};", (ROOT / "apps-script" / "claude-ponte.gs").read_text(encoding="utf-8"), flags=re.M))
+        clic(pg, "#cfg-ponte [data-act=aggiorna-ponte]")
+        check(f"Ponte aggiornato alla versione {VP + 1}." in toast(pg) and f"Versione {VP + 1} (su Google c’è la {VP}: questa l’ha scaricata la console)." in testo(pg, "#cfg-ponte"), "«Aggiorna»: il ponte scarica la versione nuova e risponde lei")
+        check(f"versione {VP + 1}" in testo(pg, ".foot").lower() and "Aggiornamento del ponte" in stato()["sheets"], "in fondo alla pagina la versione nuova; nel foglio quella scaricata")
+        clic(pg, "#cfg-ponte [data-act=aggiorna-ponte]")
+        check("già all’ultima versione" in toast(pg), "riprovando: è già all’ultima versione")
+        pg.locator("#cfg-ponte").scroll_into_view_if_needed(); pg.screenshot(path=str(DIR / "09b_ponte.png"), style=SENZA_TOAST)
+
         # ---------- crediti finiti ----------
         ctl("/__claude", "crediti")
         check(bar_app(cP, leggi=True).get("errore") == "crediti", "crediti finiti: il bar riceve l'errore")

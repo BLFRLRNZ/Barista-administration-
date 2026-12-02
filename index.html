@@ -26,7 +26,7 @@ setTimeout(function () {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Barista Flow Admin</title>
 <meta name="description" content="La console del servizio di Barista Flow: clienti, abbonamenti, incassi, letture con Claude e avvisi ai bar.">
-<meta name="barista-admin-versione" content="f8cb25328767">
+<meta name="barista-admin-versione" content="4e1b9f38767f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone/icon-180.png">
@@ -897,6 +897,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QR;
    le virgolette di un attributo, e nelle regex le due barre si scrivono \/{2}. La prova è test/check_pagina_google.js. */
 window.__parte = 1;   // per il guardiano: lo script è partito
 let ST = null;   // lo stato arriva già dentro la pagina; dopo ogni azione lo rimanda il ponte
+const ULTIMO = 14;   // l'ultima versione del ponte pubblicata con questa console
 const ERRORE_PONTE = /*ERRORE*/'';   // se il ponte non è riuscito a preparare lo stato, il perché (lo scrive il ponte)
 const UI = {tab: 'clienti', filtro: 'tutti', cerca: '', fLett: 'tutte', claude: 'letture', sheet: null, sub: 'abbonamento', form: null, conferma: null, lett: null, imp: null, bozza: {}};
 
@@ -1346,12 +1347,23 @@ function vistaAvvisi() {
 }
 
 /* impostazioni */
+// il ponte: la versione che risponde e, dalla 14, l'aggiornamento da qui (lo scarica lui da GitHub, senza copiarlo su Google)
+function cardPonte() {
+  const v = +ST.versione || 0, nuova = ULTIMO > v, ag = ST.aggiornamento, da14 = 'installata' in ST;
+  const su = ST.installata && ST.installata !== v ? ` (su Google c’è la ${ST.installata}: questa l’ha scaricata la console)` : '';
+  return `<section class="card" id="cfg-ponte"><h3>Il ponte</h3>
+    <p class="muted" style="margin-top:0">Versione ${esc(v)}${esc(su)}.</p>
+    ${!da14 ? `<div class="alert amb">${I.alert}<div><p style="margin:0">${nuova ? `C’è la versione ${ULTIMO}. ` : ''}Copialo a mano su Google un’ultima volta: dalla versione 14 il ponte si aggiorna da qui.</p></div></div>`
+      : nuova ? `<div class="alert amb">${I.alert}<div><p style="margin:0">C’è la versione ${ULTIMO}: aggiornalo da qui, senza copiarlo su Google.</p></div></div>` : ''}
+    ${ag && ag.rotto ? `<div class="alert amb">${I.alert}<div><p style="margin:0">La versione ${esc(ag.v)} non è partita (${esc(ag.rotto)}): risponde la ${esc(v)}.</p></div></div>` : ''}
+    ${da14 ? `<button type="button" class="btn${nuova ? ' pri' : ''} w" data-act="aggiorna-ponte">${nuova ? `Aggiorna alla versione ${ULTIMO}` : 'Controlla se c’è una versione nuova'}</button>` : ''}</section>`;
+}
 function vistaImpostazioni() {
   const c = ST.imp, p = ST.predefinite, v = UI.imp || (UI.imp = {impegno: c.impegno});
   const imp = k => `<button type="button" data-act="impegno" data-v="${k}" aria-pressed="${v.impegno === k}">${IMPEGNI[k]}</button>`;
   const ore = Array.from({length: 24}, (_, h) => `<option value="${h}"${c.emailOra === h ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
   return `${hero('Impostazioni', 'Il servizio', '')}
-    <div class="griglia-imp" id="v-imp">${cardApp()}
+    <div class="griglia-imp" id="v-imp">${cardApp()}${cardPonte()}
     <section class="card" id="cfg-abb"><h3>Abbonamenti</h3>
       <p class="hint" style="margin-top:0">Quando un canone scade senza pagamento, il bar vede un promemoria; poi il servizio si limita da solo (niente lettura con Claude né fatture dalla posta) e infine l’app va in sola lettura. I dati restano sempre visibili ed esportabili; gli avvisi delle scadenze dei prodotti non si fermano mai.</p>
       <div class="g2"><label class="fld"><span>Promemoria, giorni prima</span><input type="text" inputmode="numeric" data-k="abb.preavviso" value="${esc(c.preavviso)}"></label>
@@ -1795,6 +1807,11 @@ const AZ = {
   'salva-email': async el => {
     const r = await fai(el, 'impostazioni', valori($('#cfg-email'), 'em'), $('#em-err'));
     if (r && r.ok) toast(ST.imp.emailAttiva ? `Riepilogo acceso: ogni mattina alle ${String(ST.imp.emailOra).padStart(2, '0')}:00.` : 'Riepilogo spento.');
+  },
+  'aggiorna-ponte': async el => {
+    const r = await fai(el, 'aggiorna-ponte');
+    if (r && r.ok && r.nuova) { await fai(null, 'stato'); toast(`Ponte aggiornato alla versione ${r.nuova}.`); }
+    else if (r && r.ok) toast('Il ponte è già all’ultima versione.');
   },
   'prova-email': async el => { const r = await fai(el, 'riepilogo', {}, $('#em-err')); if (r && r.ok) toast(`Mandato a ${r.a}: «${r.oggetto}».`); }
 };

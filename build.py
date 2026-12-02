@@ -16,6 +16,10 @@ assert pan.count("/*STATO*/null") == 1, "atteso un solo segnaposto dello stato i
 assert pan.count("<!--APP-->\n") == 1, "atteso un solo segnaposto <!--APP--> nella testa di pannello.html"
 for seg in ("/*ERRORE*/''", "/*GOOGLE*/false", "/*PONTE*/0"):   # li riempie il ponte; nell'app restano come sono
     assert pan.count(seg) == 1, f"atteso un solo segnaposto {seg} in pannello.html"
+# l'ultima versione del ponte, quella di questo repository: la console la confronta con quella che risponde
+_v = re.search(r"^var VERSIONE = (\d+);", (root / "apps-script" / "claude-ponte.gs").read_text(encoding="utf-8"), re.M)
+assert _v and pan.count("/*ULTIMO*/0") == 1, "attesi VERSIONE nel ponte e un solo segnaposto /*ULTIMO*/0 in pannello.html"
+pan = pan.replace("/*ULTIMO*/0", _v.group(1))
 
 # 1. la pagina dentro lo script, senza la testa dell'app
 pan_gs = pan.replace("<!--APP-->\n", "")

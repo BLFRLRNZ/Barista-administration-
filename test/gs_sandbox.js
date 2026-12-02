@@ -58,7 +58,7 @@ function crea(src, o = {}) {
       getActiveUser: () => ({getEmail: () => (typeof o.attivo === 'function' ? o.attivo() : o.attivo) || ''})},
     Utilities: {
       DigestAlgorithm: {SHA_256: 'sha256'},
-      computeDigest: (alg, b) => signed(crypto.createHash('sha256').update(buf(b)).digest()),
+      computeDigest: (alg, b) => signed(crypto.createHash('sha256').update(typeof b === 'string' ? Buffer.from(b, 'utf8') : buf(b)).digest()),   // un testo come UTF-8, come Google
       computeHmacSha256Signature: (v, k) => signed(crypto.createHmac('sha256', buf(k)).update(buf(v)).digest()),
       base64Encode: b => buf(b).toString('base64'),
       base64EncodeWebSafe: b => buf(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
@@ -82,6 +82,8 @@ function crea(src, o = {}) {
         if (String(k).length > 250) throw new Error('chiave troppo lunga'); if (Buffer.byteLength(String(v)) > 100 * 1024) throw new Error('valore troppo grande');
         cache.set(k, {v: String(v), scade: now() + Math.min(+sec || 600, 21600) * 1000});
       },
+      getAll: ks => { const o = {}; for (const k of ks) { const x = cache.get(k); if (x && x.scade > now()) o[k] = x.v; } return o; },
+      putAll: (vs, sec = 600) => { for (const k of Object.keys(vs)) s.CacheService.getScriptCache().put(k, vs[k], sec); },
       remove: k => { cache.delete(k); }
     })},
     ScriptApp: {
@@ -149,12 +151,16 @@ function foglioFinto(ui) {
       getRange: (r, c, nr = 1, nc = 1) => ({
         setValues: vs => {
           if (vs.length !== nr || vs.some(x => x.length !== nc)) throw new Error(`setValues: servono ${nr}×${nc} valori`);
-          for (let i = 0; i < nr; i++) { rows[r - 1 + i] = rows[r - 1 + i] || []; for (let j = 0; j < nc; j++) rows[r - 1 + i][c - 1 + j] = vs[i][j]; }
+          // come Google: al massimo 50.000 caratteri per cella; un testo che sembra un numero diventa un numero, uno con «=» una formula
+          const cella = v => { if (typeof v !== 'string') return v; if (v.length > 50000) throw new Error('Your input contains more than the maximum of 50000 characters in a single cell.'); return /^=/.test(v) ? '#ERROR!' : /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : v; };
+          for (let i = 0; i < nr; i++) { rows[r - 1 + i] = rows[r - 1 + i] || []; for (let j = 0; j < nc; j++) rows[r - 1 + i][c - 1 + j] = cella(vs[i][j]); }
         },
         getValues: () => Array.from({length: nr}, (_, i) => Array.from({length: nc}, (_, j) => { const v = (rows[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })),
+        setNumberFormat() { return this; },
         setFontWeight() { return this; }
       }),
       setFrozenRows: n => { sh.frozen = n; },
+      clear: () => { rows.length = 0; return sh; }, hideSheet: () => { sh.nascosto = true; return sh; },
       deleteRow: r => { if (r < 2 || r > rows.length) throw new Error('deleteRow: riga ' + r); rows.splice(r - 1, 1); }
     };
     sheets[name] = sh; return sh;

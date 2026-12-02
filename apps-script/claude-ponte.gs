@@ -12,12 +12,15 @@
  * - fa parlare l'assistente dell'app del bar: risponde sull'app e sul lavoro del bar, legge i dati con gli strumenti
  *   dell'app (girano sul telefono del bar) e prepara i moduli da confermare; conta le domande del mese di ogni bar;
  * - controlla con Claude le fatture che il bar importa: abbina le righe agli articoli, propone gli articoli nuovi e le
- *   conversioni per il magazzino, segnala quello che non torna, rilegge i PDF; e propone come riordinare gli articoli.
+ *   conversioni per il magazzino, segnala quello che non torna, rilegge i PDF e dice che documento sono (una fattura, un
+ *   ordine, un DDT…: dalla versione 14); e propone come riordinare gli articoli.
  *   Questi controlli non tolgono niente al bar: si contano a parte e il pannello li fa vedere, con il costo;
  * - ha un pannello: aprendo l'URL dell'app web con il tuo account Google gestisci tutto da lì; ogni mattina, se vuoi,
  *   ti manda per email scadenze e ritardi. A chiunque altro lo stesso indirizzo risponde soltanto che il ponte c'è;
  * - risponde all'app della console sul telefono e sull'iPad (Barista Flow Admin, su GitHub Pages): ogni dispositivo si
- *   collega una volta con un codice di 6 cifre chiesto dal pannello, e poi ha la sua chiave, che puoi revocare.
+ *   collega una volta con un codice di 6 cifre chiesto dal pannello, e poi ha la sua chiave, che puoi revocare;
+ * - si aggiorna dalla console (dalla versione 14): «Aggiorna il ponte» scarica la versione nuova dal repository su GitHub
+ *   e la usa al posto di questa, senza copiarla e senza ripubblicare.
  * Come si installa: README di Barista Flow Admin (repository Barista-administration-), sezione «Il ponte».
  */
 
@@ -45,7 +48,8 @@ var GIRI_AIUTO = 10;                                // chiamate a Claude per dom
 var MAX_AIUTO = 300000;                             // grandezza massima di una richiesta all'assistente (caratteri)
 var MAX_FATTURE = 3000;                             // controlli delle fatture al mese per bar, al massimo: non è un tetto del bar, solo una sicura
 var MAX_RICH_FATTURE = 400000;                      // grandezza massima di un controllo delle fatture (caratteri)
-var VERSIONE = 13;
+var VERSIONE = 14;
+var BASE = 1;   // permessi di Google e funzioni chiamate da fuori (menu, attivatori, pannello): una versione con BASE più alta si copia a mano
 
 var FOGLIO_BAR = 'Bar', FOGLIO_LETTURE = 'Letture', FOGLIO_PAGAMENTI = 'Pagamenti', FOGLIO_INTERVENTI = 'Interventi', FOGLIO_AVVISI = 'Avvisi';
 var TESTA_BAR = ['Bar', 'Codice', 'Servizio', 'Foto al mese', 'Foto nel mese', 'Ultima lettura', 'Note', 'Ragione sociale', 'Partita IVA',
@@ -71,6 +75,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Barista Flow').addItem('Apri il pannello', 'apriPannello').addToUi();
 }
 function apriPannello() {
+  var n = nuovaPonte_(); if (n) return n.apriPannello();   // la versione scaricata dalla console, se c'è
   SpreadsheetApp.getUi().showModalDialog(paginaPannello_().setWidth(480).setHeight(700), 'Barista Flow · Claude');
 }
 
@@ -80,8 +85,10 @@ function apriPannello() {
 // POST (testo JSON): {codice, cosa: 'lotto' | 'articolo', foto: [{tipo, dati}], articolo, fornitore} legge l'etichetta;
 // {codice, cosa: 'assistente', sistema, strumenti, messaggi, domanda} è un giro dell'assistente; con modo: 'aiuto' (senza
 // strumenti) è una domanda alla chat Aiuto, l'unica per i bar che non hanno l'assistente nel piano.
-// {codice, cosa: 'fatture', modo: 'righe' | 'pdf' | 'riordino', ...} controlla una fattura o propone come riordinare gli articoli.
+// {codice, cosa: 'fatture', modo: 'righe' | 'pdf' | 'riordino', ...} controlla una fattura o propone come riordinare gli articoli;
+// con testo (un PDF) dice anche che documento è, anche senza righe.
 function doGet(e) {
+  var n = nuovaPonte_(); if (n) { try { return n.doGet(e); } catch (err) { fallaPonte_(err); throw err; } }
   var p = (e && e.parameter) || {};
   if (p.codice) {
     var b = trovaBar(p.codice);
@@ -100,6 +107,7 @@ function doGet(e) {
     pannello: 'Questo è il ponte di Barista Flow. Il pannello si apre solo con l’account Google che lo ha pubblicato: entra con quello e ricarica la pagina.'});
 }
 function doPost(e) {
+  var n = nuovaPonte_(); if (n) { try { return n.doPost(e); } catch (err) { fallaPonte_(err); throw err; } }
   var p;
   try { p = JSON.parse((e && e.postData && e.postData.contents) || '{}') || {}; } catch (err) { return json({ok: false, errore: 'richiesta'}); }
   if (p.cosa === 'abbina') return json(abbina_(p));         // l'app della console si collega con il codice di 6 cifre
@@ -109,6 +117,98 @@ function doPost(e) {
   return json(leggi(p));
 }
 function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* ---------- aggiornamenti dalla console (dalla versione 14) ----------
+   «Aggiorna il ponte» nella console: il ponte scarica la versione nuova sempre dagli stessi indirizzi (il repository di
+   Barista Flow Admin su GitHub: la console fa partire l'aggiornamento, non manda codice), controlla che sia il ponte, più
+   nuovo, con la stessa BASE, e che parta; la tiene nel foglio «Aggiornamento del ponte» (nascosto) con la sua impronta.
+   Da lì le richieste, il pannello, il menu e il riepilogo del mattino la eseguono al posto di questa, dentro una funzione
+   sua: le sue variabili restano sue. Se il foglio sparisce o non torna con l'impronta risponde di nuovo questa; se non
+   parte, o si rompe rispondendo tre volte in dieci minuti, resta questa e quella non si reinstalla. Per tornare a mano a
+   questa versione basta cancellare il foglio. Una versione con BASE più alta (permessi nuovi) si copia a mano. */
+var AGGIORNA_DA = ['https://raw.githubusercontent.com/BLFRLRNZ/Barista-administration-/main/apps-script/claude-ponte.gs', APP + 'apps-script/claude-ponte.gs'];
+var FOGLIO_AGGIORNAMENTO = 'Aggiornamento del ponte';
+var PEZZO_PONTE = 30000;   // la cache tiene 100 KB per valore, una cella del foglio 50.000 caratteri: 30.000 ci stanno sempre
+var NUOVA_PONTE;   // in questa esecuzione: la versione scaricata caricata (null se non c'è, undefined se non ancora guardato)
+// la versione copiata a mano su Google (quella che ha i permessi): dentro una versione scaricata la passa questa
+function installataPonte_() { return typeof INSTALLATA === 'object' && INSTALLATA ? INSTALLATA : {versione: VERSIONE, base: BASE}; }
+function aggPonte_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('AGGIORNAMENTO') || 'null'); } catch (err) { return null; } }
+function salvaAggPonte_(a) { PropertiesService.getScriptProperties().setProperty('AGGIORNAMENTO', JSON.stringify(a)); }
+function nuovaPonte_() {
+  if (NUOVA_PONTE !== undefined) return NUOVA_PONTE;
+  NUOVA_PONTE = null;
+  var a = aggPonte_();
+  if (!a || !(a.v > VERSIONE) || a.rotto) return null;
+  var codice = codicePonte_(a);
+  if (!codice) return null;
+  try { NUOVA_PONTE = caricaPonte_(codice); } catch (err) { NUOVA_PONTE = null; rottoPonte_(err); }
+  return NUOVA_PONTE;
+}
+var ENTRATE_PONTE = ['doGet', 'doPost', 'pannello', 'apriPannello', 'riepilogoGiornaliero'];   // quello che Google chiama da fuori
+function caricaPonte_(codice) {
+  var m = new Function('INSTALLATA', codice + '\n;return {' + ENTRATE_PONTE.map(function (k) { return k + ': ' + k; }).join(', ') + ', VERSIONE: VERSIONE, BASE: BASE};')(installataPonte_());
+  ENTRATE_PONTE.forEach(function (k) { if (typeof m[k] !== 'function') throw new Error('manca ' + k); });
+  return m;
+}
+function rottoPonte_(err) {
+  NUOVA_PONTE = null;
+  var a = aggPonte_(); if (!a || a.rotto) return;
+  a.rotto = String((err && err.message) || err).slice(0, 200); a.rottoT = Date.now(); salvaAggPonte_(a);
+}
+function fallaPonte_(err) {   // rispondendo non dovrebbe mai rompersi: una volta può essere Google, tre in dieci minuti è lei
+  var n = 3; try { var c = CacheService.getScriptCache(); n = Number(c.get('agg-falle') || 0) + 1; c.put('agg-falle', String(n), 600); } catch (e2) { n = 3; }
+  if (n >= 3) rottoPonte_(err);
+}
+function cachePonte_(a, s) {
+  try { var o = {}; for (var i = 0; i * PEZZO_PONTE < s.length; i++) o['pon|' + a.v + '|' + i] = s.slice(i * PEZZO_PONTE, (i + 1) * PEZZO_PONTE); CacheService.getScriptCache().putAll(o, 21600); }
+  catch (err) { /* senza cache si rilegge dal foglio */ }
+}
+function codicePonte_(a) {   // dalla cache (sei ore) o dal foglio, dove torna solo con l'impronta
+  var n = Math.ceil((a.lung || 0) / PEZZO_PONTE), chiavi = [], i, s = '';
+  for (i = 0; i < n; i++) chiavi.push('pon|' + a.v + '|' + i);
+  var c = {}; try { c = n ? CacheService.getScriptCache().getAll(chiavi) || {} : {}; } catch (err) { c = {}; }
+  for (i = 0; i < n && s !== null; i++) s = c[chiavi[i]] == null ? null : s + c[chiavi[i]];
+  if (s !== null && n && s.length === a.lung) return s;   // la cache la scrive solo il ponte, dopo averla controllata
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FOGLIO_AGGIORNAMENTO);
+  if (!sh || !n) return null;
+  s = sh.getRange(1, 1, n, 1).getValues().map(function (r) { return String(r[0]).slice(1); }).join('');   // ogni pezzo ha davanti una «x»
+  if (impronta_(s) !== a.sha) return null;   // cambiato o tolto: risponde questa versione
+  cachePonte_(a, s);
+  return s;
+}
+function aggiornaPonte_() {
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var inst = installataPonte_(), testo = '', errori = [];
+    for (var i = 0; i < AGGIORNA_DA.length && !testo; i++) {
+      try {
+        var r = UrlFetchApp.fetch(AGGIORNA_DA[i] + '?t=' + Date.now(), {muteHttpExceptions: true});
+        if (r.getResponseCode() === 200) testo = r.getContentText(); else errori.push(r.getResponseCode());
+      } catch (err) { errori.push(String((err && err.message) || err).slice(0, 80)); }
+    }
+    var MSG = {'scaricare': 'Non sono riuscito a scaricare la versione nuova da GitHub: riprova tra poco.', 'non è il ponte': 'Da GitHub non è arrivato il ponte: riprova tra poco.',
+      'a mano': 'Questa versione chiede a Google permessi nuovi: va copiata a mano, una volta, come la prima.', 'rotto': 'Questa versione non è partita qui: resta quella di prima.', 'non parte': 'Questa versione non parte: resta quella di prima.'};
+    var no = function (motivo, extra) { return merge({ok: false, errore: 'aggiornamento', motivo: motivo, messaggio: (extra && extra.nuova ? 'Versione ' + extra.nuova + '. ' : '') + MSG[motivo], versione: VERSIONE, installata: inst.versione}, extra || {}); };
+    if (!testo) return no('scaricare', {dettagli: errori.join(', ')});
+    var v = Number((testo.match(/^var VERSIONE = (\d+);/m) || [])[1]), base = Number((testo.match(/^var BASE = (\d+);/m) || [])[1]);
+    if (!(v > 0) || !(base > 0) || testo.indexOf("servizio: 'barista-flow-claude'") < 0) return no('non è il ponte');
+    if (v <= VERSIONE) return {ok: true, gia: true, versione: VERSIONE, installata: inst.versione};
+    if (base > inst.base) return no('a mano', {nuova: v});
+    var a0 = aggPonte_();
+    if (a0 && a0.v === v && a0.rotto) return no('rotto', {nuova: v, dettagli: a0.rotto});
+    var m;
+    try { m = caricaPonte_(testo); } catch (err) { return no('non parte', {nuova: v, dettagli: String((err && err.message) || err).slice(0, 200)}); }
+    if (m.VERSIONE !== v) return no('non parte', {nuova: v});
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(FOGLIO_AGGIORNAMENTO) || ss.insertSheet(FOGLIO_AGGIORNAMENTO), pezzi = [];
+    for (var j = 0; j * PEZZO_PONTE < testo.length; j++) pezzi.push(['x' + testo.slice(j * PEZZO_PONTE, (j + 1) * PEZZO_PONTE)]);   // la «x»: un pezzo che comincia con = o con un numero resta testo
+    sh.clear(); sh.getRange(1, 1, pezzi.length, 1).setNumberFormat('@').setValues(pezzi);
+    try { sh.hideSheet(); } catch (err) { /* resta visibile */ }
+    var a = {v: v, sha: impronta_(testo), lung: testo.length, t: Date.now(), da: VERSIONE};
+    cachePonte_(a, testo);
+    salvaAggPonte_(a);
+    return {ok: true, nuova: v, prima: VERSIONE, versione: VERSIONE, installata: inst.versione};
+  } finally { lock.releaseLock(); }
+}
 
 function leggi(p) {
   var b = trovaBar(p.codice);
@@ -254,6 +354,13 @@ var REGOLE_FATTURE = [
   '- sicuro: true solo se l’abbinamento e il fattore sono chiari.',
   'documento: merce true se è una fattura di merce per il bar (alimenti, bevande, imballaggi); false se è di servizi, utenze, affitto, consulenze, attrezzature o altro, e in nota il perché.'
 ].join('\n');
+// dalla versione 14, con il testo di un PDF: che documento è (un ordine non è una fattura, e il suo numero non è quello di una fattura)
+var TIPI_DOC = ['fattura', 'nota_credito', 'ordine', 'ddt', 'preventivo', 'proforma', 'altro'];
+var REGOLE_TIPO = [
+  'Con il testo del PDF dimmi prima che documento è, in documento.tipo: «fattura» (anche accompagnatoria, differita, immediata, o la copia di cortesia di una fattura elettronica); «nota_credito»; «ordine» (ordine di acquisto, conferma d’ordine, ordine del cliente o al fornitore: chiede o conferma merce da consegnare, non è una fattura); «ddt» (documento di trasporto, bolla di consegna); «preventivo» (anche offerta); «proforma»; «altro» (estratto conto, sollecito di pagamento, listino, ricevuta e ogni altro documento che non è una fattura).',
+  'Conta come si presenta il documento, non i riferimenti ad altri: una fattura che cita «Vs. ordine n. 45» o un DDT resta una fattura.',
+  'In documento.numero il numero di questo documento, quello accanto al suo titolo (Fattura n. …, Ordine n. …): mai il numero di un ordine, DDT o preventivo citato. In documento.data la sua data (AAAA-MM-GG). Se non è una fattura, in nota una frase breve su cosa è (di chi, per cosa) e righe vuote. Se non ci sono righe da abbinare, righe vuote.'
+].join('\n');
 var REGOLE_PDF = 'Il testo viene da un PDF di fattura, letto riga per riga (le colonne sono separate da due spazi). Prima ricostruisci la fattura: in documento numero, data (AAAA-MM-GG), fornitore (chi emette la fattura, non il cliente), piva del fornitore (solo cifre), imponibile e totale; in righe ogni riga di merce o di spesa con descrizione, codice, quantità, unità di misura come scritta (PZ, KG, CT…), prezzo unitario e importo della riga senza IVA (0 se non c’è). Non inventare righe: se un dato manca, 0 o vuoto. Poi per ogni riga fai l’abbinamento come sopra.';
 var REGOLE_RIORDINO = [
   'Lavori per Barista Flow, il gestionale di un bar con laboratorio. Ricevi l’elenco degli articoli del magazzino del bar e proponi come metterlo in ordine. Rispondi solo con il JSON dello schema; al massimo 80 proposte, le più utili prima.',
@@ -268,7 +375,7 @@ var SCHEMA_NUOVO = {type: 'object', additionalProperties: false, required: ['nom
 var CAMPI_ABBINA = {tipo: {type: 'string', enum: ['articolo', 'nuovo', 'non_merce']}, articolo: {type: 'string', description: 'id dall’elenco per tipo articolo, altrimenti vuoto'},
   nuovo: SCHEMA_NUOVO, fattore: {type: 'number'}, lotto: {type: 'string'}, scadenza: {type: 'string', description: 'AAAA-MM-GG oppure vuoto'}, nota: {type: 'string'}, sicuro: {type: 'boolean'}};
 var RICHIESTI_ABBINA = ['tipo', 'articolo', 'nuovo', 'fattore', 'lotto', 'scadenza', 'nota', 'sicuro'];
-function schemaFatture_(modo) {
+function schemaFatture_(modo, conTesto) {
   if (modo === 'riordino') return {type: 'object', additionalProperties: false, required: ['proposte'], properties: {proposte: {type: 'array', items: {type: 'object', additionalProperties: false,
     required: ['tipo', 'id', 'in', 'cambia', 'campi', 'motivo'], properties: {tipo: {type: 'string', enum: ['unisci', 'modifica']}, id: {type: 'string'}, in: {type: 'string', description: 'per unisci: l’id che resta; altrimenti vuoto'},
       cambia: {type: 'array', items: {type: 'string', enum: ['nome', 'categoria', 'unita', 'confezione', 'conservazione', 'allergeni']}}, campi: SCHEMA_NUOVO, motivo: {type: 'string'}}}}}};
@@ -279,6 +386,10 @@ function schemaFatture_(modo) {
   var doc = {type: 'object', additionalProperties: false, required: ['merce', 'nota'], properties: {merce: {type: 'boolean'}, nota: {type: 'string'}}};
   if (modo === 'pdf') { doc.required = doc.required.concat(['numero', 'data', 'fornitore', 'piva', 'imponibile', 'totale']);
     doc.properties.numero = {type: 'string'}; doc.properties.data = {type: 'string'}; doc.properties.fornitore = {type: 'string'}; doc.properties.piva = {type: 'string'}; doc.properties.imponibile = {type: 'number'}; doc.properties.totale = {type: 'number'}; }
+  if (conTesto) {   // che documento è, con il suo numero e la sua data
+    doc.required = doc.required.concat(modo === 'pdf' ? ['tipo'] : ['tipo', 'numero', 'data']);
+    doc.properties.tipo = {type: 'string', enum: TIPI_DOC}; doc.properties.numero = {type: 'string'}; doc.properties.data = {type: 'string', description: 'AAAA-MM-GG oppure vuoto'};
+  }
   return {type: 'object', additionalProperties: false, required: ['documento', 'righe'], properties: {documento: doc, righe: {type: 'array', items: riga}}};
 }
 function fatture_(p) {
@@ -287,18 +398,21 @@ function fatture_(p) {
   if (b.abb.stato !== 'attivo') return {ok: false, errore: b.abb.stato};   // limitato o sospeso: come la lettura
   var modo = ['righe', 'pdf', 'riordino'].indexOf(p.modo) >= 0 ? p.modo : '', art = Array.isArray(p.articoli) ? p.articoli : [];
   var righe = Array.isArray(p.righe) ? p.righe : [], testo = Array.isArray(p.testo) ? p.testo : [];
+  // le righe senza testo; il testo di un PDF anche senza righe (allora Claude dice solo che documento è)
   if (!modo || art.length > 2000 || righe.length > 300 || testo.length > 3000 || JSON.stringify(p).length > MAX_RICH_FATTURE
-    || (modo === 'righe' && !righe.length) || (modo === 'pdf' && !testo.length) || (modo === 'riordino' && art.length < 2)) return {ok: false, errore: 'richiesta'};
+    || (modo === 'righe' && !righe.length && !testo.length) || (modo === 'pdf' && !testo.length) || (modo === 'riordino' && art.length < 2)) return {ok: false, errore: 'richiesta'};
+  var conTesto = modo !== 'riordino' && testo.length > 0;
   if (usoFatture_(b.codice).n >= MAX_FATTURE) return {ok: false, errore: 'tetto'};
   var dati = {articoli: art.map(function (a) { return a && typeof a === 'object' ? a : null; }).filter(Boolean)};
   if (modo !== 'riordino') {
     dati.fornitore = p.fornitore && typeof p.fornitore === 'object' ? {nome: String(p.fornitore.nome || '').slice(0, 120), piva: String(p.fornitore.piva || '').slice(0, 30)} : {};
-    if (modo === 'righe') dati.righe = righe; else dati.testo = testo.map(function (x) { return String(x).slice(0, 400); });
+    if (modo === 'righe') dati.righe = righe;
+    if (conTesto) dati.testo = testo.map(function (x) { return String(x).slice(0, 400); });
   }
-  var memo = modo === 'riordino' ? '' : 'fz|' + b.codice + '|' + impronta_(JSON.stringify([modo, dati])), gia = memo ? cacheLeggi_(memo) : null;
+  var memo = modo === 'riordino' ? '' : 'fz14|' + b.codice + '|' + impronta_(JSON.stringify([modo, dati])), gia = memo ? cacheLeggi_(memo) : null;   // 14: le risposte con il tipo
   if (gia) return merge({ok: true}, gia);
-  var c = imp_(), sis = modo === 'riordino' ? REGOLE_RIORDINO : REGOLE_FATTURE + (modo === 'pdf' ? '\n' + REGOLE_PDF : '');
-  var r = chiama({model: c.modello, max_tokens: 16000, system: sis, output_config: {effort: c.impegno, format: {type: 'json_schema', schema: schemaFatture_(modo)}},
+  var c = imp_(), sis = modo === 'riordino' ? REGOLE_RIORDINO : REGOLE_FATTURE + (modo === 'pdf' ? '\n' + REGOLE_PDF : '') + (conTesto ? '\n' + REGOLE_TIPO : '');
+  var r = chiama({model: c.modello, max_tokens: 16000, system: sis, output_config: {effort: c.impegno, format: {type: 'json_schema', schema: schemaFatture_(modo, conTesto)}},
     messages: [{role: 'user', content: JSON.stringify(dati)}]});
   var cosa = modo === 'riordino' ? 'riordino' : 'fatture';
   if (!r.ok) { segnaFatture_(b, cosa, 0, 0, r.errore + (r.messaggio ? ' · ' + r.messaggio : '')); return {ok: false, errore: r.errore}; }
@@ -310,8 +424,9 @@ function fatture_(p) {
   try { d = JSON.parse(txt); } catch (err) { d = null; }
   if (!d || typeof d !== 'object') { segnaFatture_(b, cosa, tin, tout, 'risposta non leggibile'); return {ok: false, errore: 'claude'}; }
   var ids = {}; dati.articoli.forEach(function (a) { ids[String(a.id)] = a; });
-  var out = modo === 'riordino' ? {proposte: pulisciRiordino_(d, ids)} : pulisciFatture_(d, ids, modo, righe);
-  segnaFatture_(b, cosa, tin, tout, modo === 'riordino' ? 'ok · ' + out.proposte.length + ' proposte' : 'ok · ' + out.righe.length + (out.righe.length === 1 ? ' riga' : ' righe') + (modo === 'pdf' ? ' dal PDF' : ''));
+  var out = modo === 'riordino' ? {proposte: pulisciRiordino_(d, ids)} : pulisciFatture_(d, ids, modo, righe, conTesto);
+  var tipo = out.documento && out.documento.tipo && out.documento.tipo !== 'fattura' ? ' · ' + out.documento.tipo.replace('_', ' ') : '';
+  segnaFatture_(b, cosa, tin, tout, modo === 'riordino' ? 'ok · ' + out.proposte.length + ' proposte' : 'ok · ' + out.righe.length + (out.righe.length === 1 ? ' riga' : ' righe') + (modo === 'pdf' ? ' dal PDF' : '') + tipo);
   if (memo) cacheScrivi_(memo, out);
   return merge({ok: true}, out);
 }
@@ -326,7 +441,7 @@ function nuovoF_(n) {
     confQta: numF_(n.confQta) > 0 ? Math.round(numF_(n.confQta) * 1e6) / 1e6 : 0, confUnita: one(n.confUnita, ['kg', 'g', 'l', 'ml', 'pz'], 'pz'),
     conservazione: one(n.conservazione, ['ambiente', 'frigo', 'freezer'], 'ambiente'), allergeni: alg(n.allergeni)};
 }
-function pulisciFatture_(d, ids, modo, righe) {
+function pulisciFatture_(d, ids, modo, righe, conTesto) {
   var doc = d.documento && typeof d.documento === 'object' ? d.documento : {}, presi = {}, out = [];
   (Array.isArray(d.righe) ? d.righe : []).slice(0, 300).forEach(function (x) {
     if (!x || typeof x !== 'object') return;
@@ -344,6 +459,11 @@ function pulisciFatture_(d, ids, modo, righe) {
   var documento = {merce: doc.merce !== false, nota: String(doc.nota || '').replace(/\s+/g, ' ').trim().slice(0, 300)};
   if (modo === 'pdf') { documento.numero = String(doc.numero || '').trim().slice(0, 40); documento.data = dataVera(doc.data) ? String(doc.data) : ''; documento.fornitore = String(doc.fornitore || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     documento.piva = String(doc.piva || '').replace(/\D/g, '').slice(0, 16); documento.imponibile = numF_(doc.imponibile); documento.totale = numF_(doc.totale); }
+  if (conTesto) {
+    documento.tipo = TIPI_DOC.indexOf(doc.tipo) >= 0 ? doc.tipo : '';
+    documento.numero = String(doc.numero || '').trim().slice(0, 40); documento.data = dataVera(doc.data) ? String(doc.data) : '';
+    if (documento.tipo && documento.tipo !== 'fattura' && documento.tipo !== 'nota_credito') out = [];   // non è una fattura: le righe non servono
+  }
   return {documento: documento, righe: out};
 }
 function pulisciRiordino_(d, ids) {
@@ -702,6 +822,7 @@ function paginaPannello_() {
 // Le porte del pannello sono due, con le stesse azioni: la pagina su Google chiama google.script.run.pannello(azione, dati)
 // e vale solo per il proprietario; l'app sul telefono manda lo stesso con la chiave del suo dispositivo (pannelloApp_).
 function pannello(azione, dati) {
+  var n = nuovaPonte_(); if (n) return n.pannello(azione, dati);
   if (!proprietario_()) throw new Error('Il pannello si apre solo con l’account Google che ha pubblicato il ponte.');
   return azione_(azione, dati);
 }
@@ -728,6 +849,7 @@ function azione_(azione, dati) {
     case 'abbina': return nuovoAbbinamento_();
     case 'dispositivi': return {ok: true, dispositivi: elencoDispositivi_(PropertiesService.getScriptProperties())};   // mentre il codice è a schermo
     case 'scollega': return scollegaDispositivo_(d.id);
+    case 'aggiorna-ponte': return aggiornaPonte_();
   }
   throw new Error('Azione sconosciuta: ' + azione);
 }
@@ -735,8 +857,10 @@ function azione_(azione, dati) {
 function stato_() {
   prepara_();
   var pr = PropertiesService.getScriptProperties(), k = chiave(), o = oggi_(), pag = pagamenti_();
+  var ag = aggPonte_();
   return {
-    versione: VERSIONE,
+    versione: VERSIONE, installata: installataPonte_().versione, base: installataPonte_().base,
+    aggiornamento: ag ? {v: ag.v, t: ag.t, rotto: ag.rotto || ''} : null,
     account: String(Session.getEffectiveUser().getEmail() || ''),
     chiave: {impostata: !!k, fine: k ? k.slice(-4) : ''},
     imp: imp_(), predefinite: PREDEFINITE, oggi: o, mese: o.slice(0, 7),
@@ -1040,6 +1164,7 @@ function mesi_(pr) {
 /* ---------- il riepilogo del mattino, per email ---------- */
 // L'attivatore giornaliero lo installa il pannello quando lo accendi; parte all'ora scelta, nel fuso italiano.
 function riepilogoGiornaliero() {
+  var n = nuovaPonte_(); if (n) return n.riepilogoGiornaliero();
   var c = imp_();
   if (!c.emailAttiva) return;
   var r = riepilogo_();
@@ -2080,6 +2205,7 @@ var PANNELLO = [
 "   le virgolette di un attributo, e nelle regex le due barre si scrivono \\/{2}. La prova è test/check_pagina_google.js. */",
 "window.__parte = 1;   // per il guardiano: lo script è partito",
 "let ST = /*STATO*/null;   // lo stato arriva già dentro la pagina; dopo ogni azione lo rimanda il ponte",
+"const ULTIMO = 14;   // l'ultima versione del ponte pubblicata con questa console",
 "const ERRORE_PONTE = /*ERRORE*/'';   // se il ponte non è riuscito a preparare lo stato, il perché (lo scrive il ponte)",
 "const UI = {tab: 'clienti', filtro: 'tutti', cerca: '', fLett: 'tutte', claude: 'letture', sheet: null, sub: 'abbonamento', form: null, conferma: null, lett: null, imp: null, bozza: {}};",
 "",
@@ -2529,12 +2655,23 @@ var PANNELLO = [
 "}",
 "",
 "/* impostazioni */",
+"// il ponte: la versione che risponde e, dalla 14, l'aggiornamento da qui (lo scarica lui da GitHub, senza copiarlo su Google)",
+"function cardPonte() {",
+"  const v = +ST.versione || 0, nuova = ULTIMO > v, ag = ST.aggiornamento, da14 = 'installata' in ST;",
+"  const su = ST.installata && ST.installata !== v ? ` (su Google c’è la ${ST.installata}: questa l’ha scaricata la console)` : '';",
+"  return `<section class=\"card\" id=\"cfg-ponte\"><h3>Il ponte</h3>",
+"    <p class=\"muted\" style=\"margin-top:0\">Versione ${esc(v)}${esc(su)}.</p>",
+"    ${!da14 ? `<div class=\"alert amb\">${I.alert}<div><p style=\"margin:0\">${nuova ? `C’è la versione ${ULTIMO}. ` : ''}Copialo a mano su Google un’ultima volta: dalla versione 14 il ponte si aggiorna da qui.</p></div></div>`",
+"      : nuova ? `<div class=\"alert amb\">${I.alert}<div><p style=\"margin:0\">C’è la versione ${ULTIMO}: aggiornalo da qui, senza copiarlo su Google.</p></div></div>` : ''}",
+"    ${ag && ag.rotto ? `<div class=\"alert amb\">${I.alert}<div><p style=\"margin:0\">La versione ${esc(ag.v)} non è partita (${esc(ag.rotto)}): risponde la ${esc(v)}.</p></div></div>` : ''}",
+"    ${da14 ? `<button type=\"button\" class=\"btn${nuova ? ' pri' : ''} w\" data-act=\"aggiorna-ponte\">${nuova ? `Aggiorna alla versione ${ULTIMO}` : 'Controlla se c’è una versione nuova'}</button>` : ''}</section>`;",
+"}",
 "function vistaImpostazioni() {",
 "  const c = ST.imp, p = ST.predefinite, v = UI.imp || (UI.imp = {impegno: c.impegno});",
 "  const imp = k => `<button type=\"button\" data-act=\"impegno\" data-v=\"${k}\" aria-pressed=\"${v.impegno === k}\">${IMPEGNI[k]}</button>`;",
 "  const ore = Array.from({length: 24}, (_, h) => `<option value=\"${h}\"${c.emailOra === h ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');",
 "  return `${hero('Impostazioni', 'Il servizio', '')}",
-"    <div class=\"griglia-imp\" id=\"v-imp\">${cardApp()}",
+"    <div class=\"griglia-imp\" id=\"v-imp\">${cardApp()}${cardPonte()}",
 "    <section class=\"card\" id=\"cfg-abb\"><h3>Abbonamenti</h3>",
 "      <p class=\"hint\" style=\"margin-top:0\">Quando un canone scade senza pagamento, il bar vede un promemoria; poi il servizio si limita da solo (niente lettura con Claude né fatture dalla posta) e infine l’app va in sola lettura. I dati restano sempre visibili ed esportabili; gli avvisi delle scadenze dei prodotti non si fermano mai.</p>",
 "      <div class=\"g2\"><label class=\"fld\"><span>Promemoria, giorni prima</span><input type=\"text\" inputmode=\"numeric\" data-k=\"abb.preavviso\" value=\"${esc(c.preavviso)}\"></label>",
@@ -2978,6 +3115,11 @@ var PANNELLO = [
 "  'salva-email': async el => {",
 "    const r = await fai(el, 'impostazioni', valori($('#cfg-email'), 'em'), $('#em-err'));",
 "    if (r && r.ok) toast(ST.imp.emailAttiva ? `Riepilogo acceso: ogni mattina alle ${String(ST.imp.emailOra).padStart(2, '0')}:00.` : 'Riepilogo spento.');",
+"  },",
+"  'aggiorna-ponte': async el => {",
+"    const r = await fai(el, 'aggiorna-ponte');",
+"    if (r && r.ok && r.nuova) { await fai(null, 'stato'); toast(`Ponte aggiornato alla versione ${r.nuova}.`); }",
+"    else if (r && r.ok) toast('Il ponte è già all’ultima versione.');",
 "  },",
 "  'prova-email': async el => { const r = await fai(el, 'riepilogo', {}, $('#em-err')); if (r && r.ok) toast(`Mandato a ${r.a}: «${r.oggetto}».`); }",
 "};",

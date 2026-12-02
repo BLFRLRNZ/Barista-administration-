@@ -11,7 +11,11 @@ let chi = OWNER, ritardo = 120, modo = 'ok';
 const F = foglioFinto(), calls = [];
 const BASE = {leggibile: true, prodotto: 'Farina 00', marca: 'Molino del Borgo', ean: '', lotto: 'MR-2611A', scadenza: '2027-05-31', tipoScadenza: 'preferibilmente',
   confezionamento: '', quantita: 25, unita: 'kg', ingredienti: '', allergeni: [], tracce: [], conservazione: '', dubbi: []};
+let pubblicato = null;   // il ponte «su GitHub», per l'aggiornamento dalla console (lo mette la prova con /__pubblica)
 const UrlFetchApp = {fetch: (url, o) => {
+  if (/^https:\/\/(raw\.githubusercontent\.com|blfrlrnz\.github\.io)\//.test(url)) {
+    calls.push({url}); return {getResponseCode: () => (pubblicato ? 200 : 404), getContentText: () => pubblicato || 'Not Found'};
+  }
   const body = JSON.parse(o.payload), key = o.headers['x-api-key'];
   calls.push({url, body, key});
   const reply = (code, b) => ({getResponseCode: () => code, getContentText: () => JSON.stringify(b)});
@@ -57,6 +61,7 @@ http.createServer((req, res) => {
       switch (u.pathname) {
         case '/macros/s/PROVA/exec': {
           const e = {parameter: Object.fromEntries(u.searchParams), postData: req.method === 'POST' ? {contents: body} : undefined};
+          s.NUOVA_PONTE = undefined;   // ogni richiesta è un'esecuzione nuova, come su Google
           const out = req.method === 'POST' ? s.doPost(e) : s.doGet(e);
           // come HtmlService: titolo e meta (il viewport di addMetaTag) li mette Google nella pagina che fa da cornice
           const metas = Object.entries(out.metas || {}).map(([n, c]) => `<meta name="${n}" content="${c}">`).join('\n');
@@ -70,6 +75,7 @@ http.createServer((req, res) => {
           if (typeof s[fn] !== 'function' || /_$/.test(fn)) return send(200, {errore: 'Script function not found: ' + fn});
           setTimeout(() => {
             try {
+              s.NUOVA_PONTE = undefined;
               const r = s[fn](...JSON.parse(JSON.stringify(args)));
               if (conDate(r)) return send(200, {errore: 'google.script.run non passa le date'});
               send(200, {r: r === undefined ? null : JSON.parse(JSON.stringify(r))});
@@ -78,6 +84,7 @@ http.createServer((req, res) => {
           return;
         }
         case '/__chi': chi = body; return send(200, {ok: true});
+        case '/__pubblica': pubblicato = body || null; return send(200, {ok: true});
         case '/__claude': modo = body; return send(200, {ok: true});
         case '/__ritardo': ritardo = +body; return send(200, {ok: true});
         case '/__state': return send(200, {sheets: Object.fromEntries(Object.entries(F.sheets).map(([k, v]) => [k, v.rows])), props: Object.fromEntries(s.props), calls, triggers: s.triggers.map(x => ({fn: x.fn, h: x.h, tz: x.tz})), inviate: s.inviate});

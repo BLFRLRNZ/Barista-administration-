@@ -1,5 +1,6 @@
 // Il controllo delle fatture nel ponte (apps-script/claude-ponte.gs), fuori da Google: foglio, proprietà e API finti.
 // Controlla: GET che dice se c'è; per le righe, il PDF e il riordino lo schema dato a Claude, le regole e i dati;
+// che documento è un PDF (versione 14: fattura, ordine, DDT…), anche senza righe, con il suo numero;
 // la risposta ripulita (id che non esistono, righe doppie o inventate, valori non ammessi, unioni fra unità diverse,
 // unità di articoli bloccati); i conti a parte (non nel tetto delle foto, ma nel costo del mese); il registro
 // «Letture»; servizio limitato, richieste malformate, la sicura del mese, errori di Claude; lo stato per il pannello.
@@ -44,7 +45,7 @@ const richiesta = (extra = {}) => ({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', mod
 
 // GET: l'app sa che c'è il controllo delle fatture
 let r = get({codice: 'BF-7KQ3-M9XT'});
-check(r.ok && r.versione === 13 && r.fatture === true, `GET: ponte versione 13, controllo delle fatture acceso (${JSON.stringify({v: r.versione, f: r.fatture})})`);
+check(r.ok && r.versione === 14 && r.fatture === true, `GET: ponte versione 14, controllo delle fatture acceso (${JSON.stringify({v: r.versione, f: r.fatture})})`);
 check(get({codice: 'BF-AAAA-BBBB'}).fatture === false, 'GET: servizio limitato, niente controllo delle fatture');
 
 // 1. le righe di una fattura XML
@@ -61,7 +62,7 @@ check(b.model === 'claude-haiku-5-5' && b.max_tokens >= 8000 && b.output_config.
 const sch = b.output_config.format.schema, it = sch.properties.righe.items;
 check(it.required.includes('i') && !it.required.includes('descr') && it.properties.tipo.enum.join() === 'articolo,nuovo,non_merce' && it.properties.nuovo.properties.allergeni.items.enum.includes('glutine'),
       'lo schema delle righe: indice, tipo, articolo nuovo con gli allergeni della lista');
-check(/abbinamento|fattore/.test(b.system) && /Farina 00 e Farina Manitoba/.test(b.system) && !/ricostruisci la fattura/.test(b.system), 'le regole: abbinare, il fattore, i prodotti diversi; niente regole del PDF');
+check(/abbinamento|fattore/.test(b.system) && /Farina 00 e Farina Manitoba/.test(b.system) && !/ricostruisci la fattura/.test(b.system) && !/che documento è/.test(b.system) && !sch.properties.documento.properties.tipo, 'le regole: abbinare, il fattore, i prodotti diversi; niente regole del PDF né il tipo di documento (non c’è il testo)');
 check(dati.articoli.length === 4 && dati.righe.length === 3 && dati.fornitore.nome === 'Molino Esempio S.r.l.' && !dati.testo, 'a Claude vanno articoli, righe e fornitore');
 check(r.ok && r.documento.merce === true && r.righe.length === 3, `risposta: 3 righe, la doppia e quella inventata tolte (${r.righe && r.righe.map(x => x.i).join()})`);
 const R = Object.fromEntries((r.righe || []).map(x => [x.i, x]));
@@ -91,6 +92,29 @@ check(b.output_config.format.schema.properties.righe.items.required.includes('de
 check(r.ok && r.documento.numero === '87' && r.documento.piva === '90000000077' && r.documento.data === '2026-11-29' && r.righe.length === 1 && r.righe[0].descr === 'LIMONI DI SICILIA' && r.righe[0].qta === 3 && r.righe[0].totale === 6.6 && !('i' in r.righe[0]),
       `PDF: numero, partita IVA, data e righe ripuliti (${JSON.stringify(r.documento)})`);
 check(F.sheets.Letture.rows.at(-1)[8] === 'ok · 1 riga dal PDF', 'nel registro: la riga letta dal PDF');
+
+// 2b. che documento è un PDF (dalla versione 14): un ordine non è una fattura, e il suo numero non è quello di una fattura
+const ORDINE = ['Bar Centrale', 'ORDINE N. 4512 DEL 01/12/2026', 'Fornitore: Molino Esempio S.r.l.', 'FARINA 00 SACCO 25KG  2  PZ'];
+check(/che documento è/.test(b.system) && b.output_config.format.schema.properties.documento.required.includes('tipo') && b.output_config.format.schema.properties.documento.properties.tipo.enum.join() === 'fattura,nota_credito,ordine,ddt,preventivo,proforma,altro',
+      'PDF da rileggere: anche che documento è (fattura, nota di credito, ordine, DDT, preventivo, proforma, altro)');
+api.reply = () => json({documento: {merce: false, nota: 'Ordine del bar al Molino Esempio', tipo: 'ordine', numero: '4512', data: '2026-12-01'},
+  righe: [{i: 0, tipo: 'articolo', articolo: 'a-farina00', nuovo: null, fattore: 25, lotto: '', scadenza: '', nota: '', sicuro: true}]});
+r = post({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', modo: 'righe', fornitore: {nome: 'Molino Esempio S.r.l.'}, righe: [], articoli: [], testo: ORDINE});
+b = api.calls.at(-1).body; dati = JSON.parse(b.messages[0].content);
+const sd = b.output_config.format.schema.properties.documento;
+check(dati.testo.length === 4 && dati.righe.length === 0 && dati.articoli.length === 0 && ['tipo', 'numero', 'data'].every(k => sd.required.includes(k)) && /Vs\. ordine n\. 45/.test(b.system) && /mai il numero di un ordine/.test(b.system),
+      'un PDF letto bene, senza righe da abbinare: a Claude solo il testo, con le regole del tipo e lo schema con tipo, numero e data');
+check(r.ok && r.documento.tipo === 'ordine' && r.documento.numero === '4512' && r.documento.data === '2026-12-01' && r.righe.length === 0 && /Ordine del bar/.test(r.documento.nota),
+      `per Claude è un ordine: tipo, il suo numero e la data; le righe non servono (${JSON.stringify(r.documento)})`);
+check(F.sheets.Letture.rows.at(-1)[8] === 'ok · 0 righe · ordine', `nel registro: «ordine» (${F.sheets.Letture.rows.at(-1)[8]})`);
+api.reply = () => json({documento: {merce: true, nota: '', tipo: 'fattura', numero: 'A-90', data: '2026-12-02'},
+  righe: [{i: 0, tipo: 'articolo', articolo: 'a-farina00', nuovo: null, fattore: 25, lotto: '', scadenza: '', nota: '', sicuro: true}]});
+r = post(richiesta({righe: [RIGHE[0]], testo: ['FATTURA N. A-90 DEL 02/12/2026', 'Rif. Vs. ordine n. 4512 del 01/12/2026', 'FARINA DI GRANO TENERO TIPO 00 SACCO 25KG  2  PZ  18,50  37,00']}));
+check(r.ok && r.documento.tipo === 'fattura' && r.documento.numero === 'A-90' && r.righe.length === 1 && r.righe[0].articolo === 'a-farina00', 'una fattura che cita l’ordine: resta fattura, con il suo numero e le righe abbinate');
+api.reply = () => json({documento: {merce: true, nota: '', tipo: 'boh', numero: ' 7 ', data: '2026-02-30'}, righe: []});
+r = post(richiesta({righe: [RIGHE[1]], testo: ['documento strano']}));
+check(r.ok && r.documento.tipo === '' && r.documento.numero === '7' && r.documento.data === '', 'un tipo che non esiste e una data impossibile: tolti');
+check(post({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', modo: 'righe', righe: [], articoli: []}).errore === 'richiesta', 'senza righe e senza testo: richiesta sbagliata');
 
 // 3. riordinare gli articoli
 api.reply = () => json({proposte: [
@@ -132,7 +156,7 @@ check(post(richiesta()).errore === 'claude' && F.sheets.Letture.rows.at(-1)[8] =
 const st = s.stato_(), bc = st.bar.find(x => x.codice === 'BF-7KQ3-M9XT'), m = st.mesi.find(x => x.mese === '2026-12');
 check(bc.fatture && bc.fatture.n === 2 && bc.fatture.costo > 0 && bc.usate === 0, `pannello: i controlli del mese del bar, a parte dalle foto (${JSON.stringify(bc.fatture)})`);
 check(st.fatture.length >= 5 && st.fatture.every(x => x.cosa === 'fatture' || x.cosa === 'riordino') && st.letture.every(x => x.cosa !== 'fatture' && x.cosa !== 'riordino'), 'pannello: gli ultimi controlli in un elenco loro, fuori dalle letture delle foto');
-check(m && m.fatture === 6 && m.costoFatture > 0 && m.foto === 0, `pannello: il mese con controlli e costo (${JSON.stringify(m)})`);
+check(m && m.fatture === 9 && m.costoFatture > 0 && m.foto === 0, `pannello: il mese con controlli e costo (${JSON.stringify(m)})`);
 const lt = s.azione_('letture', {codice: 'BF-7KQ3-M9XT'});
 check(lt.fatture && lt.fatture.n === 2 && lt.letture.every(x => x.cosa !== 'fatture'), 'pannello, scheda del bar: i controlli del mese');
 

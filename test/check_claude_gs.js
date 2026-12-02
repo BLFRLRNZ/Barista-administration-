@@ -55,7 +55,7 @@ F.sheets.Bar.appendRow(['Bar Chiuso', 'BF-AAAA-BBBB', 'no', 200, 0, '', '']);
 F.sheets.Bar.appendRow(['Bar Nuovo', 'BF-CCCC-DDDD', '', '', 0, '', '']);
 
 let r = get({});
-check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 13 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
+check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 14 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
 r = get({codice: ' bf-7kq3-m9xt '});
 check(r.ok && r.bar === 'Bar Centrale' && r.tetto === 5 && r.rimaste === 5, `codice con spazi e minuscole: ${JSON.stringify(r)}`);
 check(get({codice: 'BF-ZZZZ-ZZZZ'}).errore === 'codice' && get({codice: 'x'}).errore === 'codice', 'codice sconosciuto o malformato');
@@ -166,7 +166,8 @@ check(get({codice: 'BF-7KQ3-M9XT'}).bar === 'Bar Centrale', 'proprietario: con i
 const stIn = statoPagina(pag.html);
 check(!pag.html.includes('/*STATO*/null') && stIn.bar.length === 3 && stIn.chiave.impostata && stIn.chiave.fine === 'ghij' && !pag.html.includes('sk-ant-prova'), 'la pagina porta già lo stato, con solo le ultime cifre della chiave');
 const htmlFile = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'pannello.html'), 'utf8').replace('<!--APP-->\n', '')   // la testa dell'app resta fuori dallo script
-  .replace('<!--QR-->\n', () => '<script>\n' + fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'qr.js'), 'utf8') + '</script>\n').replace(/\n$/, '');   // e il QR entra
+  .replace('<!--QR-->\n', () => '<script>\n' + fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'qr.js'), 'utf8') + '</script>\n').replace(/\n$/, '')   // e il QR entra
+  .replace('/*ULTIMO*/0', String(+src.match(/^var VERSIONE = (\d+);/m)[1]));   // e l'ultima versione del ponte
 check(s.PANNELLO === htmlFile, 'la pagina nello script è quella di apps-script/pannello.html (build.py rilanciato)');
 let thr = ''; try { s.pannello('cancella-tutto'); } catch (x) { thr = x.message; }
 check(/sconosciuta/.test(thr), 'azione sconosciuta: errore');
@@ -301,7 +302,7 @@ check(!senzaDate(s.pannello('stato').stato), 'dopo tutte le azioni, ancora nessu
 // la chiusura di cassa (Prima nota del bar, dalla versione 13): istruzioni e schema suoi, reparti del bar, importi puliti
 F.sheets.Bar.appendRow(['Bar Cassa', 'BF-CASS-A013', '', 50, 0, '', '']);
 r = get({codice: 'BF-CASS-A013'});
-check(r.ok && r.versione === 13 && r.chiusura === true && r.fatture === true, `GET: la lettura della chiusura c’è con il servizio attivo (${JSON.stringify({v: r.versione, c: r.chiusura})})`);
+check(r.ok && r.versione === 14 && r.chiusura === true && r.fatture === true, `GET: la lettura della chiusura c’è con il servizio attivo (${JSON.stringify({v: r.versione, c: r.chiusura})})`);
 F.sheets.Bar.appendRow(['Bar Fermo', 'BF-FERM-O013', 'no', 50, 0, '', '']);
 r = get({codice: 'BF-FERM-O013'});
 check(r.ok && r.chiusura === false && post({codice: 'BF-FERM-O013', cosa: 'chiusura', foto: foto()}).errore === 'sospeso', 'con il servizio sospeso niente lettura della chiusura');
