@@ -55,7 +55,7 @@ F.sheets.Bar.appendRow(['Bar Chiuso', 'BF-AAAA-BBBB', 'no', 200, 0, '', '']);
 F.sheets.Bar.appendRow(['Bar Nuovo', 'BF-CCCC-DDDD', '', '', 0, '', '']);
 
 let r = get({});
-check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 12 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
+check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 13 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
 r = get({codice: ' bf-7kq3-m9xt '});
 check(r.ok && r.bar === 'Bar Centrale' && r.tetto === 5 && r.rimaste === 5, `codice con spazi e minuscole: ${JSON.stringify(r)}`);
 check(get({codice: 'BF-ZZZZ-ZZZZ'}).errore === 'codice' && get({codice: 'x'}).errore === 'codice', 'codice sconosciuto o malformato');
@@ -85,7 +85,7 @@ check(r.dati.ingredienti === '' && r.dati.allergeni.length === 0 && r.dati.tracc
 check(r.rimaste === 3 && r.tetto === 5, `contate 2 foto: ne restano ${r.rimaste}`);
 check(F.sheets.Bar.rows[1][4] === 2 && F.sheets.Bar.rows[1][5] instanceof Date, 'nel foglio «Bar»: foto del mese e ultima lettura');
 const L = F.sheets.Letture.rows.at(-1);
-check(L[1] === 'Bar Centrale' && L[2] === 'BF-7KQ3-M9XT' && L[3] === 'lotto e scadenza' && L[4] === 2 && L[5] === 5000 && L[6] === 300 && Math.abs(L[7] - 0.00065) < 1e-9 && L[8] === 'ok', `registro: ${JSON.stringify(L.slice(1))}`);
+check(L[1] === 'Bar Centrale' && L[2] === 'BF-7KQ3-M9XT' && L[3] === 'lotto e scadenza' && L[4] === 2 && L[5] === 5000 && L[6] === 300 && Math.abs(L[7] - 0.00072) < 1e-9 && L[8] === 'ok', `registro, con il 10% di margine sul costo: ${JSON.stringify(L.slice(1))}`);
 check(get({codice: 'BF-7KQ3-M9XT'}).rimaste === 3, 'la prova del collegamento vede le foto rimaste');
 
 // nuovo articolo: tutto, con date, codici e allergeni puliti
@@ -175,10 +175,10 @@ let st = s.pannello('stato').stato;
 check(!senzaDate(st), `nello stato niente date, che google.script.run non passa: ${senzaDate(st) || 'nessuna'}`);
 const bc = st.bar.find(b => b.codice === 'BF-7KQ3-M9XT'), bn = st.bar.find(b => b.codice === 'BF-CCCC-DDDD'), bk = st.bar.find(b => b.codice === 'BF-AAAA-BBBB');
 check(bc.nome === 'Bar Centrale' && bc.abb.stato === 'attivo' && bc.modo === 'automatico' && bc.tetto === 5 && bc.usate === 1 && typeof bc.ultima === 'number' && bk.abb.stato === 'sospeso' && bk.modo === 'sospeso' && bn.tetto === null, 'stato: bar con tetto, foto del mese, ultima lettura e sospesi');
-check(Math.abs(bc.costo - 0.00065) < 1e-9, `stato: costo del mese del bar (${bc.costo} $)`);
+check(Math.abs(bc.costo - 0.00072) < 1e-9, `stato: costo del mese del bar (${bc.costo} $)`);
 // novembre: 7 letture con token spesi (8 foto), da 5000 token in entrata e 300 in uscita l'una
 const nov = st.mesi.find(m => m.mese === '2026-11');
-check(st.mese === '2026-12' && st.mesi[0].mese === '2026-12' && st.mesi[0].foto === 1 && nov.foto === 8 && nov.letture === 7 && Math.abs(nov.costo - 7 * 0.00065) < 1e-9, `stato: totali mese per mese (${JSON.stringify(st.mesi)})`);
+check(st.mese === '2026-12' && st.mesi[0].mese === '2026-12' && st.mesi[0].foto === 1 && nov.foto === 8 && nov.letture === 7 && Math.abs(nov.costo - 7 * 0.00072) < 1e-9, `stato: totali mese per mese (${JSON.stringify(st.mesi)})`);
 check(st.letture.length === Math.min(30, F.sheets.Letture.rows.length - 1) && st.letture[0].codice === 'BF-7KQ3-M9XT' && st.letture[0].esito === 'ok' && st.letture[0].t > st.letture[1].t, `stato: le ultime letture (${st.letture.length}), dalla più recente`);
 
 for (let i = 0; i < 40; i++) F.sheets.Letture.appendRow([new Date(Date.parse('2026-12-01T09:00:00+01:00') + i * 60000), 'Bar Centrale', 'BF-7KQ3-M9XT', 'lotto e scadenza', 1, 4000, 200, 0.0005, 'ok']);
@@ -218,7 +218,19 @@ check(get({codice: 'BF-CCCC-DDDD'}).tetto === 150, 'il tetto predefinito nuovo v
 api.reply = () => risposta(BASE);
 r = post({codice: 'BF-CCCC-DDDD', foto: foto()});
 check(r.ok && api.calls.at(-1).body.model === 'claude-sonnet-5-5' && api.calls.at(-1).body.output_config.effort === 'medium', 'le letture usano modello e impegno delle impostazioni');
-check(Math.abs(F.sheets.Letture.rows.at(-1)[7] - (5000 * 0.3 + 300 * 1.5) / 1e6) < 1e-9, `costo stimato con i prezzi nuovi: ${F.sheets.Letture.rows.at(-1)[7]} $`);
+check(Math.abs(F.sheets.Letture.rows.at(-1)[7] - Math.round((5000 * 0.3 + 300 * 1.5) * 1.1 / 1e6 * 1e5) / 1e5) < 1e-9, `costo stimato con i prezzi nuovi: ${F.sheets.Letture.rows.at(-1)[7]} $`);
+// il margine di sicurezza sul costo stimato: 10% di partenza, si cambia (anche 0), vuoto torna al 10%, fuori dai limiti no
+check(s.imp_().sicurezza === 10 && s.pannello('stato').stato.predefinite.sicurezza === 10, 'margine di sicurezza: 10% di partenza');
+for (const [v, m] of [['150', 'oltre 100'], ['-5', 'negativo'], ['tanto', 'non numerico']]) check(!s.pannello('impostazioni', {sicurezza: v}).ok, `margine rifiutato: ${m}`);
+rr = s.pannello('impostazioni', {sicurezza: '25'});
+check(rr.ok && rr.stato.imp.sicurezza === 25, `margine salvato: ${rr.stato && rr.stato.imp.sicurezza}`);
+r = post({codice: 'BF-CCCC-DDDD', foto: foto()});
+check(Math.abs(F.sheets.Letture.rows.at(-1)[7] - Math.round((5000 * 0.3 + 300 * 1.5) * 1.25 / 1e6 * 1e5) / 1e5) < 1e-9, `con il 25% il costo stimato sale: ${F.sheets.Letture.rows.at(-1)[7]} $`);
+rr = s.pannello('impostazioni', {sicurezza: '0'});
+r = post({codice: 'BF-CCCC-DDDD', foto: foto()});
+check(rr.ok && rr.stato.imp.sicurezza === 0 && Math.abs(F.sheets.Letture.rows.at(-1)[7] - (5000 * 0.3 + 300 * 1.5) / 1e6) < 1e-9, 'con 0 il costo è quello dei soli prezzi');
+rr = s.pannello('impostazioni', {sicurezza: ''});
+check(rr.ok && rr.stato.imp.sicurezza === 10, 'vuoto: torna al 10%');
 api.reply = () => {
   throw new Error('nessuna chiamata a Claude per l’indirizzo');
 };
@@ -285,6 +297,36 @@ s.pannello('aggiungi', {nome: '</script><script>alert(1)</script>'});
 const pag2 = s.doGet({parameter: {}}).html;
 check(!pag2.includes('</script><script>alert(1)') && statoPagina(pag2).bar.some(b => b.nome === '</script><script>alert(1)</script>'), 'un nome con </script> non rompe la pagina e torna intero');
 check(!senzaDate(s.pannello('stato').stato), 'dopo tutte le azioni, ancora nessuna data nello stato');
+
+// la chiusura di cassa (Prima nota del bar, dalla versione 13): istruzioni e schema suoi, reparti del bar, importi puliti
+F.sheets.Bar.appendRow(['Bar Cassa', 'BF-CASS-A013', '', 50, 0, '', '']);
+r = get({codice: 'BF-CASS-A013'});
+check(r.ok && r.versione === 13 && r.chiusura === true && r.fatture === true, `GET: la lettura della chiusura c’è con il servizio attivo (${JSON.stringify({v: r.versione, c: r.chiusura})})`);
+F.sheets.Bar.appendRow(['Bar Fermo', 'BF-FERM-O013', 'no', 50, 0, '', '']);
+r = get({codice: 'BF-FERM-O013'});
+check(r.ok && r.chiusura === false && post({codice: 'BF-FERM-O013', cosa: 'chiusura', foto: foto()}).errore === 'sospeso', 'con il servizio sospeso niente lettura della chiusura');
+const CHIUSURA = {leggibile: true, data: '2026-11-30', totale: 1358.5, contanti: 612.3, elettronico: 746.2, nonRiscosso: 0, documenti: 312.4,
+  reparti: [{nome: ' Caffetteria ', importo: 512.1}, {nome: 'Pasticceria', importo: 498}, {nome: 'Bevande', importo: 348.4}, {nome: 'Vuoto', importo: 0}, {nome: 'caffetteria', importo: 1}],
+  aliquote: [{aliquota: 10, imponibile: 1171.36, imposta: 117.14}, {aliquota: 22, imponibile: 57.38, imposta: 12.62}, {aliquota: 4, imponibile: 0, imposta: 0}], nota: '', dubbi: ['contanti', 'boh']};
+api.reply = () => risposta(CHIUSURA);
+r = post({codice: 'BF-CASS-A013', cosa: 'chiusura', foto: foto(), reparti: ['Caffetteria', '  Pasticceria ', '', 'Bevande', 7]});
+const kc = api.calls.at(-1).body, scc = kc.output_config.format.schema, testo = kc.messages[0].content.at(-1).text;
+check(/chiusura giornaliera/.test(kc.system) && !/etichetta/.test(kc.system) && scc.required.includes('totale') && scc.required.includes('reparti') && !scc.properties.lotto, 'per la chiusura istruzioni e schema della chiusura, non dell’etichetta');
+const chiuso = o => o && typeof o === 'object' ? (o.type !== 'object' || (o.additionalProperties === false && o.required.length === Object.keys(o.properties).length)) && Object.values(o.properties || {}).every(chiuso) && (!o.items || chiuso(o.items)) : true;
+check(chiuso(scc), 'schema della chiusura chiuso fino in fondo (anche reparti e aliquote)');
+check(/Caffetteria, Pasticceria, Bevande, 7\./.test(testo) && /con questi nomi/.test(testo), `nel testo i reparti che il bar usa già: ${testo}`);
+check(r.ok && r.dati.totale === 1358.5 && r.dati.contanti === 612.3 && r.dati.elettronico === 746.2 && r.dati.data === '2026-11-30' && r.dati.documenti === 312, `chiusura letta: ${JSON.stringify(r.dati)}`);
+check(r.dati.reparti.map(x => x.nome + ' ' + x.importo).join(', ') === 'Caffetteria 512.1, Pasticceria 498, Bevande 348.4', `reparti puliti, senza quelli a zero e senza doppioni (${JSON.stringify(r.dati.reparti)})`);
+check(r.dati.aliquote.length === 2 && r.dati.aliquote[1].aliquota === 22 && r.dati.aliquote[1].imposta === 12.62, 'aliquote: solo quelle con un imponibile');
+check(r.dati.dubbi.join() === 'contanti' && r.rimaste === 49, `dubbi ammessi soltanto e la foto contata nel tetto (${r.dati.dubbi}, ne restano ${r.rimaste})`);
+check(F.sheets.Letture.rows.at(-1)[3] === 'chiusura di cassa' && F.sheets.Letture.rows.at(-1)[8] === 'ok', 'nel registro: chiusura di cassa');
+api.reply = () => risposta({...CHIUSURA, data: '31/11/2026', totale: -5, contanti: 'tanti', reparti: 'no', aliquote: [{aliquota: 99, imponibile: 10, imposta: 1}]});
+r = post({codice: 'BF-CASS-A013', cosa: 'chiusura', foto: foto(2)});
+check(r.ok && r.dati.data === '' && r.dati.totale === 0 && r.dati.contanti === 0 && r.dati.reparti.length === 0 && r.dati.aliquote[0].aliquota === 0 && r.dati.dubbi.includes('data') && r.rimaste === 47, `valori impossibili scartati: ${JSON.stringify(r.dati)}`);
+api.reply = () => risposta({...CHIUSURA, leggibile: false, totale: 0, reparti: [], aliquote: []});
+r = post({codice: 'BF-CASS-A013', cosa: 'chiusura', foto: foto()});
+check(r.ok && r.dati.leggibile === false && F.sheets.Letture.rows.at(-1)[8] === 'chiusura non leggibile', 'foto che non è una chiusura: leggibile false, nel registro «chiusura non leggibile»');
+check(/Servono soprattutto lotto/.test(s.richiesta({}, 'lotto')) && /Chiusura di cassa del bar\.$/.test(s.richiesta({reparti: 'x'}, 'chiusura')), 'senza reparti la richiesta della chiusura è solo la frase di partenza');
 
 // il menu del foglio
 s.onOpen();

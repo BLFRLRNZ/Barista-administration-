@@ -40,7 +40,7 @@ const domanda = (testo, extra = {}) => ({codice: 'BF-7KQ3-M9XT', cosa: 'assisten
 
 // GET: l'app sa se c'è l'assistente e quante domande restano
 let r = get({codice: 'BF-7KQ3-M9XT'});
-check(r.ok && r.versione === 12 && r.assistente === true && r.assistenteTetto === 100 && r.assistenteRimaste === 100, `GET: assistente acceso, 100 domande al mese (${JSON.stringify({a: r.assistente, t: r.assistenteTetto, rim: r.assistenteRimaste})})`);
+check(r.ok && r.versione === 13 && r.assistente === true && r.assistenteTetto === 100 && r.assistenteRimaste === 100, `GET: assistente acceso, 100 domande al mese (${JSON.stringify({a: r.assistente, t: r.assistenteTetto, rim: r.assistenteRimaste})})`);
 check(get({codice: 'BF-AAAA-BBBB'}).assistente === false && get({codice: 'BF-AAAA-BBBB'}).aiuto === false, 'GET: servizio limitato, niente assistente né chat Aiuto');
 r = get({codice: 'BF-CCCC-DDDD'});
 check(r.assistente === false && r.aiuto === true && r.aiutoTetto === 30 && r.aiutoRimaste === 30, `GET: bar senza l'assistente nel piano: solo la chat Aiuto, 30 domande al mese (${JSON.stringify({a: r.assistente, h: r.aiuto, t: r.aiutoTetto})})`);
@@ -81,7 +81,7 @@ const conCache = JSON.parse(s.props.get('aiuto|BF-7KQ3-M9XT')).costo - u0;
 api.reply = () => msg([{type: 'text', text: 'ok'}], 'end_turn', {input_tokens: 9100, output_tokens: 100});
 u0 = JSON.parse(s.props.get('aiuto|BF-7KQ3-M9XT')).costo; post({...domanda('x'), domanda: false});
 const senza = JSON.parse(s.props.get('aiuto|BF-7KQ3-M9XT')).costo - u0;
-const atteso = (100 + 9000 * 0.1) * 0.10 / 1e6 + 100 * 0.50 / 1e6;
+const atteso = Math.round(((100 + 9000 * 0.1) * 0.10 + 100 * 0.50) * 1.1 / 1e6 * 1e5) / 1e5;   // con il 10% di margine di sicurezza, al centesimo di millesimo di dollaro
 check(Math.abs(conCache - atteso) < 2e-6 && senza > conCache * 3, `costo con la cache: rilettura a 0,1 dell’entrata (${conCache.toFixed(6)} contro ${senza.toFixed(6)} senza)`);
 L = F.sheets.Letture.rows.at(-2);
 check(L[5] === 9100 && Math.abs(L[7] - atteso) < 2e-6, 'nel registro: i token in entrata tutti, il costo con lo sconto della cache');

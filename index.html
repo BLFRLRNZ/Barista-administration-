@@ -26,7 +26,7 @@ setTimeout(function () {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Barista Flow Admin</title>
 <meta name="description" content="La console del servizio di Barista Flow: clienti, abbonamenti, incassi, letture con Claude e avvisi ai bar.">
-<meta name="barista-admin-versione" content="7efa3333ced9">
+<meta name="barista-admin-versione" content="f8cb25328767">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone/icon-180.png">
@@ -951,7 +951,7 @@ const I = {
   mail: '<svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg>',
   clienti: '<svg class="i" viewBox="0 0 24 24"><path d="M4 10.5h16M5 10.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8.5M3.5 10.5l2-5.5h13l2 5.5M10 20v-5h4v5"/></svg>',
   incassi: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15 8.6a4 4 0 1 0 0 6.8M7.5 11h6M7.5 13.2h6"/></svg>',
-  letture: '<svg class="i" viewBox="0 0 24 24"><path d="M4.5 8.5a2 2 0 0 1 2-2h2l1.5-2h4l1.5 2h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.3"/></svg>',
+  letture: '<svg class="i" viewBox="0 0 24 24"><path d="M10 5.5c.8 4.8 2.7 6.7 7.5 7.5-4.8.8-6.7 2.7-7.5 7.5-.8-4.8-2.7-6.7-7.5-7.5 4.8-.8 6.7-2.7 7.5-7.5zM18 3c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z"/></svg>',   // la sezione Claude: le scintille dell'IA (letture, assistente, fatture)
   avvisi: '<svg class="i" viewBox="0 0 24 24"><path d="M4 10v4h3l6 4V6L7 10H4zM16.5 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
   impostazioni: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>'
 };
@@ -1276,7 +1276,7 @@ function vistaIncassi() {
 }
 
 /* letture */
-const ESITI = {ok: ['okk', 'Letta'], 'etichetta non leggibile': ['amb', 'Illeggibile'], rifiuto: ['amb', 'Rifiutata'], 'risposta troncata': ['amb', 'Risposta troncata'],
+const ESITI = {ok: ['okk', 'Letta'], 'etichetta non leggibile': ['amb', 'Illeggibile'], 'chiusura non leggibile': ['amb', 'Illeggibile'], rifiuto: ['amb', 'Rifiutata'], 'risposta troncata': ['amb', 'Risposta troncata'],
   'risposta non leggibile': ['amb', 'Risposta non valida'], chiave_api: ['red', 'Chiave API'], crediti: ['red', 'Crediti finiti'], occupato: ['amb', 'Claude occupato'],
   foto: ['amb', 'Foto rifiutata'], claude: ['amb', 'Errore di Claude']};
 function esito(e) {
@@ -1388,6 +1388,8 @@ function vistaImpostazioni() {
       <div class="g2"><label class="fld"><span>Entrata ($ per milione di token)</span><input type="text" inputmode="decimal" data-k="cl.prezzoEntrata" value="${esc(prezzo(c.prezzoEntrata))}" autocomplete="off"></label>
         <label class="fld"><span>Uscita ($ per milione di token)</span><input type="text" inputmode="decimal" data-k="cl.prezzoUscita" value="${esc(prezzo(c.prezzoUscita))}" autocomplete="off"></label></div>
       <p class="hint">Di partenza quelli di ${esc(p.modello)}: ${esc(prezzo(p.prezzoEntrata))} $ in entrata e ${esc(prezzo(p.prezzoUscita))} $ in uscita. Se cambi modello, aggiornali.</p>
+      <label class="fld"><span>Margine di sicurezza sul costo (%)</span><input type="text" inputmode="decimal" data-k="cl.sicurezza" value="${esc(String(c.sicurezza ?? p.sicurezza ?? 10).replace('.', ','))}" placeholder="${esc(p.sicurezza ?? 10)}" autocomplete="off"></label>
+      <p class="hint" style="margin-top:-6px">Ogni costo stimato (foto, assistente, fatture) si aumenta di questa percentuale, perché il conto di Claude esce di solito un po’ più alto della stima. Vale dalle prossime richieste; se il conto non torna ancora, alzala.</p>
       <label class="fld"><span>Cambio: euro per un dollaro</span><input type="text" inputmode="decimal" data-k="cl.cambio" value="${esc(prezzo(c.cambio))}" autocomplete="off"></label>
       <p class="hint" style="margin-top:-6px">Per i margini, perché Claude costa in dollari.</p>
       <p class="err" id="cfg-err" role="alert"></p>

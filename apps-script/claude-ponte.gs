@@ -7,8 +7,8 @@
  * - dice al Barista Flow di ogni bar come sta il suo abbonamento (in regola, in scadenza, in ritardo, limitato,
  *   sospeso) e gli passa i tuoi avvisi: in ritardo il bar vede un promemoria, limitato si ferma la lettura con Claude,
  *   sospeso l'app va in sola lettura, con i dati sempre visibili ed esportabili;
- * - custodisce la chiave API di Claude (i bar non la vedono mai), legge con Claude le foto delle etichette, conta le
- *   foto del mese di ogni bar e segna ogni lettura nel foglio «Letture»;
+ * - custodisce la chiave API di Claude (i bar non la vedono mai), legge con Claude le foto delle etichette e quelle
+ *   della chiusura di cassa (la Prima nota del bar), conta le foto del mese di ogni bar e segna ogni lettura nel foglio «Letture»;
  * - fa parlare l'assistente dell'app del bar: risponde sull'app e sul lavoro del bar, legge i dati con gli strumenti
  *   dell'app (girano sul telefono del bar) e prepara i moduli da confermare; conta le domande del mese di ogni bar;
  * - controlla con Claude le fatture che il bar importa: abbina le righe agli articoli, propone gli articoli nuovi e le
@@ -32,6 +32,7 @@ var PREAVVISO = 7;                                  // giorni prima della scaden
 var LIMITA_DOPO = 10;                               // giorni di ritardo dopo i quali il servizio si limita da solo (0: mai)
 var SOSPENDI_DOPO = 30;                             // giorni di ritardo dopo i quali l'app va in sola lettura (0: mai)
 var CAMBIO = 0.89;                                  // euro per un dollaro, per i margini: Claude costa in dollari
+var SICUREZZA = 10;                                 // per cento in più sul costo stimato: il conto vero di Claude esce un po' più alto della stima
 var APP = 'https://blfrlrnz.github.io/Barista-administration-/';   // l'app della console (GitHub Pages): se la pubblichi altrove, cambia qui
 var ORA_EMAIL = 8;                                  // ora del riepilogo del mattino
 // Fissi
@@ -44,7 +45,7 @@ var GIRI_AIUTO = 10;                                // chiamate a Claude per dom
 var MAX_AIUTO = 300000;                             // grandezza massima di una richiesta all'assistente (caratteri)
 var MAX_FATTURE = 3000;                             // controlli delle fatture al mese per bar, al massimo: non è un tetto del bar, solo una sicura
 var MAX_RICH_FATTURE = 400000;                      // grandezza massima di un controllo delle fatture (caratteri)
-var VERSIONE = 12;
+var VERSIONE = 13;
 
 var FOGLIO_BAR = 'Bar', FOGLIO_LETTURE = 'Letture', FOGLIO_PAGAMENTI = 'Pagamenti', FOGLIO_INTERVENTI = 'Interventi', FOGLIO_AVVISI = 'Avvisi';
 var TESTA_BAR = ['Bar', 'Codice', 'Servizio', 'Foto al mese', 'Foto nel mese', 'Ultima lettura', 'Note', 'Ragione sociale', 'Partita IVA',
@@ -61,7 +62,7 @@ var METODI = ['bonifico', 'contanti', 'carta', 'altro'];
 var STATI_INTERVENTO = ['da fatturare', 'fatturato', 'pagato'];
 var ALLERGENI = ['glutine', 'crostacei', 'uova', 'pesce', 'arachidi', 'soia', 'latte', 'frutta_guscio', 'sedano', 'senape', 'sesamo', 'solfiti', 'lupini', 'molluschi'];
 var CAMPI_DUBBI = ['prodotto', 'ean', 'lotto', 'scadenza', 'confezionamento', 'quantita', 'ingredienti', 'allergeni'];
-var PREDEFINITE = {modello: MODELLO, impegno: IMPEGNO, prezzoEntrata: PREZZO_ENTRATA, prezzoUscita: PREZZO_USCITA, tetto: TETTO, tettoAiuto: TETTO_AIUTO, tettoSoloAiuto: TETTO_SOLO_AIUTO, indirizzo: '',
+var PREDEFINITE = {modello: MODELLO, impegno: IMPEGNO, prezzoEntrata: PREZZO_ENTRATA, prezzoUscita: PREZZO_USCITA, sicurezza: SICUREZZA, tetto: TETTO, tettoAiuto: TETTO_AIUTO, tettoSoloAiuto: TETTO_SOLO_AIUTO, indirizzo: '',
   preavviso: PREAVVISO, limitaDopo: LIMITA_DOPO, sospendiDopo: SOSPENDI_DOPO, contatto: '', cambio: CAMBIO,
   emailAttiva: false, emailOra: ORA_EMAIL, email: '', emailSempre: false};
 
@@ -92,7 +93,7 @@ function doGet(e) {
       lettura: att, servizio: perIlBar_(b.abb), avvisi: avvisiPer_(b.codice), contatto: imp_().contatto,
       assistente: att && b.assistente && ta > 0, assistenteTetto: ta, assistenteRimaste: Math.max(0, ta - n),
       aiuto: att && !b.assistente && ts > 0, aiutoTetto: ts, aiutoRimaste: Math.max(0, ts - n),
-      fatture: att});
+      fatture: att, chiusura: att});   // chiusura: la lettura della chiusura di cassa, dalla versione 13
   }
   if (proprietario_()) return paginaPannello_();
   return json({ok: true, servizio: 'barista-flow-claude', versione: VERSIONE,
@@ -117,10 +118,10 @@ function leggi(p) {
   var male = function (f) { return !f || typeof f.dati !== 'string' || !f.dati || f.dati.length > MAX_BASE64 || /[^A-Za-z0-9+/=]/.test(f.dati) || !/^image\/(jpeg|png|webp)$/.test(f.tipo || 'image/jpeg'); };
   if (!foto.length || foto.length > MAX_FOTO || foto.some(male)) return {ok: false, errore: 'foto'};
   if (b.usate + foto.length > b.tetto) return {ok: false, errore: 'tetto', tetto: b.tetto, rimaste: Math.max(0, b.tetto - b.usate)};
-  var cosa = p.cosa === 'articolo' ? 'articolo' : 'lotto', c = imp_();
+  var cosa = p.cosa === 'articolo' ? 'articolo' : p.cosa === 'chiusura' ? 'chiusura' : 'lotto', c = imp_(), cassa = cosa === 'chiusura';
   var contenuto = foto.map(function (f) { return {type: 'image', source: {type: 'base64', media_type: f.tipo || 'image/jpeg', data: f.dati}}; });
   contenuto.push({type: 'text', text: richiesta(p, cosa)});   // prima le foto, poi il testo: Claude le legge meglio così
-  var r = chiama({model: c.modello, max_tokens: 4000, system: ISTRUZIONI, output_config: {effort: c.impegno, format: {type: 'json_schema', schema: SCHEMA}}, messages: [{role: 'user', content: contenuto}]});
+  var r = chiama({model: c.modello, max_tokens: 4000, system: cassa ? ISTRUZIONI_CHIUSURA : ISTRUZIONI, output_config: {effort: c.impegno, format: {type: 'json_schema', schema: cassa ? SCHEMA_CHIUSURA : SCHEMA}}, messages: [{role: 'user', content: contenuto}]});
   if (!r.ok) { segna(b, cosa, foto.length, 0, 0, r.errore + (r.messaggio ? ' · ' + r.messaggio : '')); return {ok: false, errore: r.errore}; }
   // da qui i token sono spesi: le foto contano anche se la risposta non serve
   var j = r.j, u = j.usage || {}, tin = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), tout = u.output_tokens || 0;
@@ -130,8 +131,8 @@ function leggi(p) {
   var testo = (j.content || []).filter(function (c) { return c && c.type === 'text'; }).map(function (c) { return c.text; }).join('');
   var d = null; try { d = JSON.parse(testo); } catch (err) { d = null; }
   if (!d || typeof d !== 'object') { segna(b, cosa, foto.length, tin, tout, 'risposta non leggibile'); return merge({ok: false, errore: 'claude'}, resto); }
-  var dati = pulisci(d, cosa);
-  segna(b, cosa, foto.length, tin, tout, dati.leggibile ? 'ok' : 'etichetta non leggibile');
+  var dati = cassa ? pulisciChiusura_(d) : pulisci(d, cosa);
+  segna(b, cosa, foto.length, tin, tout, dati.leggibile ? 'ok' : cassa ? 'chiusura non leggibile' : 'etichetta non leggibile');
   return merge({ok: true, dati: dati}, resto);
 }
 function merge(a, b) { for (var k in b) a[k] = b[k]; return a; }
@@ -200,7 +201,7 @@ function conCache_(msg) {
 function costoUso_(us) {
   var c = imp_(), m = String(c.modello), rilettura = /fable-5|mythos-5/.test(m) ? 0.025 : /(opus|sonnet)-5-5/.test(m) ? 0.05 : 0.1;
   var tin = (us.input_tokens || 0) + (us.cache_creation_input_tokens || 0) * 1.25 + (us.cache_read_input_tokens || 0) * rilettura;
-  return Math.round((tin * c.prezzoEntrata + (us.output_tokens || 0) * c.prezzoUscita) / 1e6 * 1e5) / 1e5;
+  return Math.round((tin * c.prezzoEntrata + (us.output_tokens || 0) * c.prezzoUscita) * piuSicurezza_(c) / 1e6 * 1e5) / 1e5;
 }
 function tettoAiuto_() { var t = Number(imp_().tettoAiuto); return t >= 0 && t === Math.floor(t) ? t : TETTO_AIUTO; }   // 0: assistente spento
 function tettoSoloAiuto_() { var t = Number(imp_().tettoSoloAiuto); return t >= 0 && t === Math.floor(t) ? t : TETTO_SOLO_AIUTO; }   // 0: chat Aiuto spenta
@@ -386,6 +387,10 @@ function segnaFatture_(b, cosa, tin, tout, esito) {
 }
 
 function richiesta(p, cosa) {
+  if (cosa === 'chiusura') {   // i reparti che il bar usa già: se ci sono anche in questa chiusura, Claude scrive gli stessi nomi
+    var rep = (Array.isArray(p.reparti) ? p.reparti : []).map(function (x) { return String(x || '').replace(/\s+/g, ' ').trim().slice(0, 40); }).filter(Boolean).slice(0, 12);
+    return 'Chiusura di cassa del bar.' + (rep.length ? ' I reparti che il bar usa di solito: ' + rep.join(', ') + '. Se nella chiusura ci sono, scrivili con questi nomi.' : '');
+  }
   var art = String(p.articolo || '').replace(/\s+/g, ' ').trim().slice(0, 80), forn = String(p.fornitore || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   return (art ? 'Etichetta che dovrebbe essere di «' + art + '»' + (forn ? ', comprato da ' + forn : '') + '. ' : '') +
     (cosa === 'articolo' ? 'Compila tutti i campi, compresi ingredienti, allergeni, tracce e conservazione.'
@@ -426,6 +431,52 @@ var SCHEMA = {
     dubbi: {type: 'array', items: {type: 'string', enum: CAMPI_DUBBI}}
   }
 };
+/* la chiusura di cassa: lo scontrino di fine giornata del registratore telematico (Prima nota del bar, dalla versione 13).
+   Conta come una foto, come le etichette. Il bar controlla e salva nell'app. */
+var CAMPI_DUBBI_CHIUSURA = ['data', 'totale', 'contanti', 'elettronico', 'nonRiscosso', 'reparti', 'aliquote', 'documenti'];
+var ISTRUZIONI_CHIUSURA = [
+  'Leggi la foto della chiusura giornaliera del registratore telematico di un bar (scontrino di chiusura, chiusura fiscale, rapporto Z, azzeramento) e compila i campi.',
+  'Scrivi solo quello che vedi nella foto. Se un dato non c’è, lascialo vuoto o a 0. Se lo leggi ma non sei sicuro di ogni cifra, scrivilo e metti il campo anche in «dubbi».',
+  'Importi in euro come numeri, con il punto per i decimali: 1.358,50 diventa 1358.5.',
+  'totale: l’incasso della giornata IVA compresa (totale giornaliero, totale complessivo, totale corrispettivi del giorno), al netto di resi e annulli se la chiusura li toglie già. Non usare i totali progressivi o cumulativi (dalla messa in servizio, dall’inizio dell’anno).',
+  'contanti: il pagato in contanti. elettronico: carte, bancomat, POS e altri pagamenti elettronici. nonRiscosso: il corrispettivo non riscosso (buoni pasto, ticket, crediti), se c’è.',
+  'reparti: i totali per reparto, solo se stampati, con il nome del reparto con l’iniziale maiuscola e il resto minuscolo (BAR CAFFETTERIA diventa Bar caffetteria). Non inventarli e non metterci le aliquote.',
+  'aliquote: il riepilogo IVA stampato, una voce per aliquota: aliquota (per esempio 10 o 22; 0 per le operazioni senza IVA), imponibile e imposta.',
+  'documenti: quanti documenti commerciali (scontrini) sono stati emessi nella giornata, se stampato.',
+  'data: la data della chiusura nel formato AAAA-MM-GG; sulle chiusure è di solito giorno/mese/anno.',
+  'nota: una frase breve solo se c’è qualcosa da sapere (resi, annulli, una chiusura di più giorni, la foto tagliata); altrimenti vuoto.',
+  'leggibile: false se nella foto non c’è una chiusura di cassa o è del tutto illeggibile.'
+].join('\n');
+var SCHEMA_CHIUSURA = {
+  type: 'object', additionalProperties: false,
+  required: ['leggibile', 'data', 'totale', 'contanti', 'elettronico', 'nonRiscosso', 'documenti', 'reparti', 'aliquote', 'nota', 'dubbi'],
+  properties: {
+    leggibile: {type: 'boolean'},
+    data: {type: 'string', description: 'AAAA-MM-GG oppure vuoto'},
+    totale: {type: 'number', description: 'euro, IVA compresa; 0 se non c’è'},
+    contanti: {type: 'number'}, elettronico: {type: 'number'}, nonRiscosso: {type: 'number'},
+    documenti: {type: 'number', description: 'numero di scontrini della giornata; 0 se non c’è'},
+    reparti: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['nome', 'importo'], properties: {nome: {type: 'string'}, importo: {type: 'number'}}}},
+    aliquote: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['aliquota', 'imponibile', 'imposta'], properties: {aliquota: {type: 'number'}, imponibile: {type: 'number'}, imposta: {type: 'number'}}}},
+    nota: {type: 'string'},
+    dubbi: {type: 'array', items: {type: 'string', enum: CAMPI_DUBBI_CHIUSURA}}
+  }
+};
+function pulisciChiusura_(d) {
+  var dubbi = [], dub = function (k) { if (dubbi.indexOf(k) < 0) dubbi.push(k); };
+  (Array.isArray(d.dubbi) ? d.dubbi : []).forEach(function (x) { x = String(x); if (CAMPI_DUBBI_CHIUSURA.indexOf(x) >= 0) dub(x); });
+  var s = function (x, n) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n); };
+  var eur = function (x) { var n = Number(x); return isFinite(n) && n > 0 && n < 1e6 ? Math.round(n * 100) / 100 : 0; };
+  var data = s(d.data, 20); if (data && !dataVera(data)) { dub('data'); data = ''; }
+  var visti = {}, reparti = (Array.isArray(d.reparti) ? d.reparti : []).map(function (x) { return {nome: s(x && x.nome, 40), importo: eur(x && x.importo)}; })
+    .filter(function (x) { var k = x.nome.toLowerCase(); if (!x.nome || !(x.importo > 0) || visti[k]) return false; visti[k] = 1; return true; }).slice(0, 20);
+  var aliquote = (Array.isArray(d.aliquote) ? d.aliquote : []).map(function (x) { var a = Number(x && x.aliquota); return {aliquota: isFinite(a) && a >= 0 && a <= 30 ? Math.round(a * 100) / 100 : 0, imponibile: eur(x && x.imponibile), imposta: eur(x && x.imposta)}; })
+    .filter(function (x) { return x.imponibile > 0; }).slice(0, 8);
+  var n = Number(d.documenti), tot = eur(d.totale);
+  if (Number(d.totale) >= 1e6) dub('totale');
+  return {leggibile: d.leggibile !== false, data: data, totale: tot, contanti: eur(d.contanti), elettronico: eur(d.elettronico), nonRiscosso: eur(d.nonRiscosso),
+    documenti: isFinite(n) && n > 0 && n < 100000 ? Math.round(n) : 0, reparti: reparti, aliquote: aliquote, nota: s(d.nota, 240), dubbi: dubbi};
+}
 function chiama(body, kk) {   // kk: una chiave da provare prima di salvarla; senza, quella salvata
   var k = kk || chiave();
   if (!k) return {ok: false, errore: 'chiave_api', messaggio: 'chiave API non impostata'};
@@ -538,9 +589,10 @@ function conta(b, n, costo) {   // una chiave per bar, che riparte da zero il me
   } finally { lock.releaseLock(); }
 }
 function segna(b, cosa, n, tin, tout, esito) {
-  foglio(FOGLIO_LETTURE, TESTA_LETTURE).appendRow([new Date(), cella_(b.nome), b.codice, cosa === 'articolo' ? 'nuovo articolo' : 'lotto e scadenza', n, tin, tout, costo_(tin, tout), cella_(String(esito).slice(0, 300))]);
+  foglio(FOGLIO_LETTURE, TESTA_LETTURE).appendRow([new Date(), cella_(b.nome), b.codice, cosa === 'articolo' ? 'nuovo articolo' : cosa === 'chiusura' ? 'chiusura di cassa' : 'lotto e scadenza', n, tin, tout, costo_(tin, tout), cella_(String(esito).slice(0, 300))]);
 }
-function costo_(tin, tout) { var c = imp_(); return Math.round((tin * c.prezzoEntrata + tout * c.prezzoUscita) / 1e6 * 1e5) / 1e5; }
+function costo_(tin, tout) { var c = imp_(); return Math.round((tin * c.prezzoEntrata + tout * c.prezzoUscita) * piuSicurezza_(c) / 1e6 * 1e5) / 1e5; }
+function piuSicurezza_(c) { var s = Number(c.sicurezza); return 1 + (s >= 0 && s <= 100 ? s : SICUREZZA) / 100; }   // il margine di sicurezza sul costo stimato
 function tondo_(x) { return Math.round(x * 1e6) / 1e6; }
 function foglio(nome, testa) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(nome);
@@ -734,6 +786,7 @@ function salvaImpostazioni_(d) {
   if (d.prezzoEntrata != null) x.prezzoEntrata = numero_(d.prezzoEntrata);
   if (d.prezzoUscita != null) x.prezzoUscita = numero_(d.prezzoUscita);
   if (!(x.prezzoEntrata >= 0 && x.prezzoEntrata <= 1000 && x.prezzoUscita >= 0 && x.prezzoUscita <= 1000)) return no_('I prezzi sono dollari per milione di token: numeri fra 0 e 1000.');
+  if (d.sicurezza != null) { x.sicurezza = String(d.sicurezza).trim() === '' ? SICUREZZA : numero_(d.sicurezza); if (!(x.sicurezza >= 0 && x.sicurezza <= 100)) return no_('Il margine di sicurezza è una percentuale fra 0 e 100.'); }
   if (d.tetto != null) { x.tetto = String(d.tetto).trim() === '' ? TETTO : intero(d.tetto, 1, 100000); if (x.tetto === null) return no_('Le foto al mese sono un numero intero fra 1 e 100.000.'); }
   if (d.tettoAiuto != null) { x.tettoAiuto = String(d.tettoAiuto).trim() === '' ? TETTO_AIUTO : intero(d.tettoAiuto, 0, 100000); if (x.tettoAiuto === null) return no_('Le richieste all’assistente sono un numero intero fra 0 e 100.000 (0: assistente spento).'); }
   if (d.tettoSoloAiuto != null) { x.tettoSoloAiuto = String(d.tettoSoloAiuto).trim() === '' ? TETTO_SOLO_AIUTO : intero(d.tettoSoloAiuto, 0, 100000); if (x.tettoSoloAiuto === null) return no_('Le domande alla chat Aiuto sono un numero intero fra 0 e 100.000 (0: chat Aiuto spenta).'); }
@@ -2081,7 +2134,7 @@ var PANNELLO = [
 "  mail: '<svg class=\"i\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"5.5\" width=\"17\" height=\"13\" rx=\"2.5\"/><path d=\"M4 7l8 6 8-6\"/></svg>',",
 "  clienti: '<svg class=\"i\" viewBox=\"0 0 24 24\"><path d=\"M4 10.5h16M5 10.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8.5M3.5 10.5l2-5.5h13l2 5.5M10 20v-5h4v5\"/></svg>',",
 "  incassi: '<svg class=\"i\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M15 8.6a4 4 0 1 0 0 6.8M7.5 11h6M7.5 13.2h6\"/></svg>',",
-"  letture: '<svg class=\"i\" viewBox=\"0 0 24 24\"><path d=\"M4.5 8.5a2 2 0 0 1 2-2h2l1.5-2h4l1.5 2h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z\"/><circle cx=\"12\" cy=\"12.5\" r=\"3.3\"/></svg>',",
+"  letture: '<svg class=\"i\" viewBox=\"0 0 24 24\"><path d=\"M10 5.5c.8 4.8 2.7 6.7 7.5 7.5-4.8.8-6.7 2.7-7.5 7.5-.8-4.8-2.7-6.7-7.5-7.5 4.8-.8 6.7-2.7 7.5-7.5zM18 3c.3 1.9 1.1 2.7 3 3-1.9.3-2.7 1.1-3 3-.3-1.9-1.1-2.7-3-3 1.9-.3 2.7-1.1 3-3z\"/></svg>',   // la sezione Claude: le scintille dell'IA (letture, assistente, fatture)",
 "  avvisi: '<svg class=\"i\" viewBox=\"0 0 24 24\"><path d=\"M4 10v4h3l6 4V6L7 10H4zM16.5 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11\"/></svg>',",
 "  impostazioni: '<svg class=\"i\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z\"/></svg>'",
 "};",
@@ -2406,7 +2459,7 @@ var PANNELLO = [
 "}",
 "",
 "/* letture */",
-"const ESITI = {ok: ['okk', 'Letta'], 'etichetta non leggibile': ['amb', 'Illeggibile'], rifiuto: ['amb', 'Rifiutata'], 'risposta troncata': ['amb', 'Risposta troncata'],",
+"const ESITI = {ok: ['okk', 'Letta'], 'etichetta non leggibile': ['amb', 'Illeggibile'], 'chiusura non leggibile': ['amb', 'Illeggibile'], rifiuto: ['amb', 'Rifiutata'], 'risposta troncata': ['amb', 'Risposta troncata'],",
 "  'risposta non leggibile': ['amb', 'Risposta non valida'], chiave_api: ['red', 'Chiave API'], crediti: ['red', 'Crediti finiti'], occupato: ['amb', 'Claude occupato'],",
 "  foto: ['amb', 'Foto rifiutata'], claude: ['amb', 'Errore di Claude']};",
 "function esito(e) {",
@@ -2518,6 +2571,8 @@ var PANNELLO = [
 "      <div class=\"g2\"><label class=\"fld\"><span>Entrata ($ per milione di token)</span><input type=\"text\" inputmode=\"decimal\" data-k=\"cl.prezzoEntrata\" value=\"${esc(prezzo(c.prezzoEntrata))}\" autocomplete=\"off\"></label>",
 "        <label class=\"fld\"><span>Uscita ($ per milione di token)</span><input type=\"text\" inputmode=\"decimal\" data-k=\"cl.prezzoUscita\" value=\"${esc(prezzo(c.prezzoUscita))}\" autocomplete=\"off\"></label></div>",
 "      <p class=\"hint\">Di partenza quelli di ${esc(p.modello)}: ${esc(prezzo(p.prezzoEntrata))} $ in entrata e ${esc(prezzo(p.prezzoUscita))} $ in uscita. Se cambi modello, aggiornali.</p>",
+"      <label class=\"fld\"><span>Margine di sicurezza sul costo (%)</span><input type=\"text\" inputmode=\"decimal\" data-k=\"cl.sicurezza\" value=\"${esc(String(c.sicurezza ?? p.sicurezza ?? 10).replace('.', ','))}\" placeholder=\"${esc(p.sicurezza ?? 10)}\" autocomplete=\"off\"></label>",
+"      <p class=\"hint\" style=\"margin-top:-6px\">Ogni costo stimato (foto, assistente, fatture) si aumenta di questa percentuale, perché il conto di Claude esce di solito un po’ più alto della stima. Vale dalle prossime richieste; se il conto non torna ancora, alzala.</p>",
 "      <label class=\"fld\"><span>Cambio: euro per un dollaro</span><input type=\"text\" inputmode=\"decimal\" data-k=\"cl.cambio\" value=\"${esc(prezzo(c.cambio))}\" autocomplete=\"off\"></label>",
 "      <p class=\"hint\" style=\"margin-top:-6px\">Per i margini, perché Claude costa in dollari.</p>",
 "      <p class=\"err\" id=\"cfg-err\" role=\"alert\"></p>",
