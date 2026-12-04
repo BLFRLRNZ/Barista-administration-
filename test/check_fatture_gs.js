@@ -45,7 +45,7 @@ const richiesta = (extra = {}) => ({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', mod
 
 // GET: l'app sa che c'è il controllo delle fatture
 let r = get({codice: 'BF-7KQ3-M9XT'});
-check(r.ok && r.versione === 14 && r.fatture === true, `GET: ponte versione 14, controllo delle fatture acceso (${JSON.stringify({v: r.versione, f: r.fatture})})`);
+check(r.ok && r.versione === 15 && r.fatture === true, `GET: ponte versione 15, controllo delle fatture acceso (${JSON.stringify({v: r.versione, f: r.fatture})})`);
 check(get({codice: 'BF-AAAA-BBBB'}).fatture === false, 'GET: servizio limitato, niente controllo delle fatture');
 
 // 1. le righe di una fattura XML
@@ -58,7 +58,7 @@ api.reply = () => json({documento: {merce: true, nota: ''}, righe: [
   {i: 9, tipo: 'articolo', articolo: 'a-panna', nuovo: nuovoManitoba, fattore: 1, lotto: '', scadenza: '', nota: 'riga inventata', sicuro: true}]});
 r = post(richiesta());
 let b = api.calls.at(-1).body, dati = JSON.parse(b.messages[0].content);
-check(b.model === 'claude-haiku-5-5' && b.max_tokens >= 8000 && b.output_config.effort === 'low' && b.output_config.format.type === 'json_schema', `a Claude: modello e impegno delle impostazioni, risposta con lo schema (${b.max_tokens} token)`);
+check(b.model === 'claude-haiku-5-5' && b.max_tokens >= 8000 && b.output_config.effort === 'medium' && b.output_config.format.type === 'json_schema', `a Claude: modello e impegno delle impostazioni, risposta con lo schema (${b.max_tokens} token)`);
 const sch = b.output_config.format.schema, it = sch.properties.righe.items;
 check(it.required.includes('i') && !it.required.includes('descr') && it.properties.tipo.enum.join() === 'articolo,nuovo,non_merce' && it.properties.nuovo.properties.allergeni.items.enum.includes('glutine'),
       'lo schema delle righe: indice, tipo, articolo nuovo con gli allergeni della lista');
@@ -169,12 +169,16 @@ check(r1.ok && r1.righe.length === 1 && JSON.stringify(r2) === JSON.stringify(r1
       `stessa fattura e stessi articoli: la seconda volta la cache, senza Claude né costo (${api.calls.length - c0} chiamate)`);
 post(richiesta({righe: [RIGHE[0]], articoli: ARTICOLI.map(a => a.id === 'a-farina00' ? {...a, prezzo: 0.81} : a)}));
 check(api.calls.length === c0 + 2, 'cambia l’ultimo prezzo di un articolo: è un’altra domanda, si chiede a Claude');
+s.salvaImpostazioni_({impegno: 'high'}); post(richiesta({righe: [RIGHE[0]]}));
+const alto = api.calls.at(-1).body.output_config.effort;
+s.salvaImpostazioni_({impegno: 'medium'}); post(richiesta({righe: [RIGHE[0]]}));
+check(alto === 'high' && api.calls.length === c0 + 3, 'cambiato l’impegno nella console, la stessa fattura si chiede di nuovo a Claude; tornato com’era, vale la risposta di prima');
 post({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', modo: 'riordino', articoli: ARTICOLI}); post({codice: 'BF-7KQ3-M9XT', cosa: 'fatture', modo: 'riordino', articoli: ARTICOLI});
-check(api.calls.length === c0 + 4, 'il riordino non usa la cache');
+check(api.calls.length === c0 + 5, 'il riordino non usa la cache');
 api.reply = () => ({code: 529, body: {type: 'error', error: {type: 'overloaded_error', message: 'Overloaded'}}});
 const x1 = post(richiesta({righe: [RIGHE[1]]}));
 api.reply = () => json({documento: {merce: true, nota: ''}, righe: []});
-check(x1.errore === 'occupato' && post(richiesta({righe: [RIGHE[1]]})).ok && api.calls.length >= c0 + 6, 'un errore non resta in cache: si riprova davvero');
+check(x1.errore === 'occupato' && post(richiesta({righe: [RIGHE[1]]})).ok && api.calls.length >= c0 + 7, 'un errore non resta in cache: si riprova davvero');
 const c1 = api.calls.length; now += 7 * 3600e3;
 check(post(richiesta({righe: [RIGHE[0]]})).ok && api.calls.length === c1 + 1, 'dopo sei ore la cache è scaduta: si chiede di nuovo');
 

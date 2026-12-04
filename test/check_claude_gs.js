@@ -55,7 +55,7 @@ F.sheets.Bar.appendRow(['Bar Chiuso', 'BF-AAAA-BBBB', 'no', 200, 0, '', '']);
 F.sheets.Bar.appendRow(['Bar Nuovo', 'BF-CCCC-DDDD', '', '', 0, '', '']);
 
 let r = get({});
-check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 14 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
+check(r.ok && r.servizio === 'barista-flow-claude' && r.versione === 15 && /pannello si apre solo/.test(r.pannello), 'senza codice: il ponte risponde che c’è, e del pannello solo che non è per tutti');
 r = get({codice: ' bf-7kq3-m9xt '});
 check(r.ok && r.bar === 'Bar Centrale' && r.tetto === 5 && r.rimaste === 5, `codice con spazi e minuscole: ${JSON.stringify(r)}`);
 check(get({codice: 'BF-ZZZZ-ZZZZ'}).errore === 'codice' && get({codice: 'x'}).errore === 'codice', 'codice sconosciuto o malformato');
@@ -75,7 +75,7 @@ s.props.set('CHIAVE_API', 'sk-ant-prova-0123456789abcdefghij');
 r = post({codice: 'BF-7KQ3-M9XT', cosa: 'lotto', foto: foto(2), articolo: 'Farina 00', fornitore: 'Molino del Borgo'});
 const c = api.calls.at(-1), b = c.body, cont = b.messages[0].content;
 check(c.url === 'https://api.anthropic.com/v1/messages' && c.o.headers['x-api-key'] === 'sk-ant-prova-0123456789abcdefghij' && c.o.headers['anthropic-version'] === '2023-06-01' && c.o.muteHttpExceptions, 'chiamata all’API di Claude con chiave e versione');
-check(b.model === 'claude-haiku-5-5' && b.output_config.effort === 'low' && b.output_config.format.type === 'json_schema' && b.max_tokens >= 2000 && !b.thinking, `modello ${b.model}, impegno basso, risposta strutturata`);
+check(b.model === 'claude-haiku-5-5' && b.output_config.effort === 'medium' && b.output_config.format.type === 'json_schema' && b.max_tokens === 8000 && !b.thinking, `modello ${b.model}, impegno medio, risposta strutturata con spazio per il ragionamento (${b.max_tokens} token)`);
 const sc = b.output_config.format.schema;
 check(sc.additionalProperties === false && sc.required.length === Object.keys(sc.properties).length && sc.required.every(k => sc.properties[k]), 'schema chiuso, tutti i campi obbligatori');
 check(cont.length === 3 && cont[0].type === 'image' && cont[1].type === 'image' && cont[0].source.media_type === 'image/jpeg' && cont[0].source.data === FOTO && cont[2].type === 'text', 'prima le due foto, poi il testo');
@@ -302,7 +302,7 @@ check(!senzaDate(s.pannello('stato').stato), 'dopo tutte le azioni, ancora nessu
 // la chiusura di cassa (Prima nota del bar, dalla versione 13): istruzioni e schema suoi, reparti del bar, importi puliti
 F.sheets.Bar.appendRow(['Bar Cassa', 'BF-CASS-A013', '', 50, 0, '', '']);
 r = get({codice: 'BF-CASS-A013'});
-check(r.ok && r.versione === 14 && r.chiusura === true && r.fatture === true, `GET: la lettura della chiusura c’è con il servizio attivo (${JSON.stringify({v: r.versione, c: r.chiusura})})`);
+check(r.ok && r.versione === 15 && r.chiusura === true && r.fatture === true, `GET: la lettura della chiusura c’è con il servizio attivo (${JSON.stringify({v: r.versione, c: r.chiusura})})`);
 F.sheets.Bar.appendRow(['Bar Fermo', 'BF-FERM-O013', 'no', 50, 0, '', '']);
 r = get({codice: 'BF-FERM-O013'});
 check(r.ok && r.chiusura === false && post({codice: 'BF-FERM-O013', cosa: 'chiusura', foto: foto()}).errore === 'sospeso', 'con il servizio sospeso niente lettura della chiusura');

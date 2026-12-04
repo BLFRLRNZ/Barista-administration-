@@ -1,6 +1,7 @@
 // L'assistente dell'app del bar nel ponte (apps-script/claude-ponte.gs), fuori da Google: foglio, proprietà e API finti.
 // Controlla: GET che dice se c'è l'assistente; regole del ponte davanti alle istruzioni dell'app; strumenti e
-// conversazione passati a Claude, con il segno della cache dei prompt; risposta con testo e strumenti; domande contate
+// conversazione passati a Claude, con il segno della cache dei prompt; risposta con testo e strumenti; il ragionamento
+// di Claude che torna all'app e da lì, uguale, a Claude (non nella chat Aiuto); domande contate
 // (i giri degli strumenti no); costo con la cache; tetto del mese e tetto dei giri; servizio limitato; richieste
 // malformate; registro «Letture» e costo nel mese. Il piano: i bar senza l'assistente hanno solo la chat Aiuto (niente
 // strumenti, regole sue, tetto suo, «aiuto» nel registro), e l'assistente chiesto da loro si rifiuta.
@@ -40,7 +41,7 @@ const domanda = (testo, extra = {}) => ({codice: 'BF-7KQ3-M9XT', cosa: 'assisten
 
 // GET: l'app sa se c'è l'assistente e quante domande restano
 let r = get({codice: 'BF-7KQ3-M9XT'});
-check(r.ok && r.versione === 14 && r.assistente === true && r.assistenteTetto === 100 && r.assistenteRimaste === 100, `GET: assistente acceso, 100 domande al mese (${JSON.stringify({a: r.assistente, t: r.assistenteTetto, rim: r.assistenteRimaste})})`);
+check(r.ok && r.versione === 15 && r.assistente === true && r.assistenteTetto === 100 && r.assistenteRimaste === 100, `GET: assistente acceso, 100 domande al mese (${JSON.stringify({a: r.assistente, t: r.assistenteTetto, rim: r.assistenteRimaste})})`);
 check(get({codice: 'BF-AAAA-BBBB'}).assistente === false && get({codice: 'BF-AAAA-BBBB'}).aiuto === false, 'GET: servizio limitato, niente assistente né chat Aiuto');
 r = get({codice: 'BF-CCCC-DDDD'});
 check(r.assistente === false && r.aiuto === true && r.aiutoTetto === 30 && r.aiutoRimaste === 30, `GET: bar senza l'assistente nel piano: solo la chat Aiuto, 30 domande al mese (${JSON.stringify({a: r.assistente, h: r.aiuto, t: r.aiutoTetto})})`);
@@ -50,11 +51,11 @@ check(get({codice: 'BF-7KQ3-M9XT'}).aiuto === false, 'GET: chi ha l’assistente
 api.reply = () => msg([{type: 'text', text: 'Guardo i lotti.'}, {type: 'tool_use', id: 'toolu_1', name: 'lotti_prodotti', input: {dal: '2026-08-01', al: '2026-08-31'}}], 'tool_use');
 r = post(domanda('Quali lotti ho fatto ad agosto?'));
 const b = api.calls.at(-1).body;
-check(api.calls.length === 1 && b.model === 'claude-haiku-5-5' && b.max_tokens >= 1000 && b.output_config.effort === 'low' && !b.output_config.format, `a Claude: modello e impegno delle impostazioni, risposta libera (${b.model}, ${b.output_config.effort})`);
+check(api.calls.length === 1 && b.model === 'claude-haiku-5-5' && b.max_tokens >= 1000 && b.output_config.effort === 'medium' && !b.output_config.format, `a Claude: modello e impegno delle impostazioni, risposta libera (${b.model}, ${b.output_config.effort})`);
 check(Array.isArray(b.system) && b.system.length === 2 && /assistente di Barista Flow/.test(b.system[0].text) && /non inventare mai numeri/.test(b.system[0].text) && b.system[1].text === SISTEMA, 'le regole del ponte davanti, poi le istruzioni dell’app');
 check(JSON.stringify(b.tools) === JSON.stringify(STRUMENTI) && b.messages.length === 1 && b.messages[0].content.length === 1 && b.messages[0].content[0].text === 'Quali lotti ho fatto ad agosto?', 'strumenti e domanda passano come sono');
-check(b.system[1].cache_control?.type === 'ephemeral' && !b.system[0].cache_control && b.messages[0].content[0].cache_control?.type === 'ephemeral' && b.max_tokens === 3000,
-      'cache dei prompt: il segno sull’ultimo blocco delle istruzioni e sull’ultimo messaggio; risposte fino a 3000 token');
+check(b.system[1].cache_control?.type === 'ephemeral' && !b.system[0].cache_control && b.messages[0].content[0].cache_control?.type === 'ephemeral' && b.max_tokens === 8000,
+      'cache dei prompt: il segno sull’ultimo blocco delle istruzioni e sull’ultimo messaggio; fino a 8000 token, ragionamento compreso');
 check(r.ok && r.fine === 'tool_use' && r.contenuto.length === 2 && r.contenuto[1].type === 'tool_use' && r.contenuto[1].name === 'lotti_prodotti' && r.contenuto[1].input.dal === '2026-08-01' && r.rimaste === 99,
       `risposta: il testo e lo strumento chiesto, una domanda contata (${JSON.stringify(r).slice(0, 160)})`);
 let L = F.sheets.Letture.rows.at(-1);
@@ -86,16 +87,31 @@ check(Math.abs(conCache - atteso) < 2e-6 && senza > conCache * 3, `costo con la 
 L = F.sheets.Letture.rows.at(-2);
 check(L[5] === 9100 && Math.abs(L[7] - atteso) < 2e-6, 'nel registro: i token in entrata tutti, il costo con lo sconto della cache');
 
+// il ragionamento di Claude (con l'impegno medio ragiona più spesso): torna all'app così com'è, e rimandato con il
+// risultato dello strumento arriva a Claude uguale, così il piano passa da un giro all'altro
+const PENSA = {type: 'thinking', thinking: '', signature: 'EqQBCkgIBxABGAIiQFirmaDiProva0123456789'};
+const NASCOSTO = {type: 'redacted_thinking', data: 'EmwKAhgBEgy3vaCifrato0123456789'};
+api.reply = () => msg([PENSA, NASCOSTO, {type: 'text', text: 'Preparo la produzione.'}, {type: 'tool_use', id: 'toolu_p', name: 'prepara_produzione', input: {scheda: 'Crema pasticcera', quantita: 3}}], 'tool_use');
+r = post({...domanda('Fai 3 chili di crema pasticcera'), domanda: false});
+check(r.ok && r.contenuto.length === 4 && JSON.stringify(r.contenuto[0]) === JSON.stringify(PENSA) && JSON.stringify(r.contenuto[1]) === JSON.stringify(NASCOSTO) && r.contenuto[3].type === 'tool_use',
+      `il ragionamento di Claude torna all’app com’è, nell’ordine, prima del testo e dello strumento (${JSON.stringify(r.contenuto).slice(0, 120)})`);
+api.reply = () => msg([{type: 'text', text: 'Pronta: conferma il riepilogo.'}]);
+r = post({...domanda(''), domanda: false, messaggi: [{role: 'user', content: 'Fai 3 chili di crema pasticcera'}, {role: 'assistant', content: r.contenuto},
+  {role: 'user', content: [{type: 'tool_result', tool_use_id: 'toolu_p', content: '{"ok":true}'}]}]});
+const mandati = api.calls.at(-1).body.messages[1].content;
+check(r.ok && mandati.length === 4 && JSON.stringify(mandati[0]) === JSON.stringify(PENSA) && JSON.stringify(mandati[1]) === JSON.stringify(NASCOSTO),
+      'rimandato con il risultato dello strumento, il ragionamento arriva a Claude uguale');
+
 // la chat Aiuto dei bar senza l'assistente
 const aiuto = (testo, extra = {}) => ({codice: 'BF-CCCC-DDDD', cosa: 'assistente', modo: 'aiuto', sistema: 'Guida: …', strumenti: [], messaggi: [{role: 'user', content: testo}], domanda: true, ...extra});
 let nc = api.calls.length;
 check(post({...aiuto('Quanta farina ho?'), modo: undefined, strumenti: STRUMENTI}).errore === 'piano' && api.calls.length === nc, 'bar senza l’assistente: l’assistente con gli strumenti si rifiuta, Claude non si chiama');
 check(post(aiuto('x', {strumenti: STRUMENTI})).errore === 'richiesta' && api.calls.length === nc, 'chat Aiuto con gli strumenti: richiesta rifiutata');
-api.reply = () => msg([{type: 'text', text: 'Vai in Acquisti e tocca Registra acquisto.'}, {type: 'tool_use', id: 'toolu_x', name: 'cerca', input: {}}], 'end_turn');
+api.reply = () => msg([PENSA, {type: 'text', text: 'Vai in Acquisti e tocca Registra acquisto.'}, {type: 'tool_use', id: 'toolu_x', name: 'cerca', input: {}}], 'end_turn');
 r = post(aiuto('Come registro una fattura?'));
 const ba = api.calls.at(-1).body;
-check(r.ok && r.contenuto.length === 1 && r.contenuto[0].type === 'text' && r.rimaste === 29, `chat Aiuto: risponde solo con il testo, una domanda su 30 (${JSON.stringify(r).slice(0, 140)})`);
-check(/chat Aiuto di Barista Flow/.test(ba.system[0].text) && /Non vedi i dati del bar/.test(ba.system[0].text) && !ba.tools && ba.max_tokens === 1000 && ba.system[1].cache_control,
+check(r.ok && r.contenuto.length === 1 && r.contenuto[0].type === 'text' && r.rimaste === 29, `chat Aiuto: risponde solo con il testo (niente strumenti né ragionamento), una domanda su 30 (${JSON.stringify(r).slice(0, 140)})`);
+check(/chat Aiuto di Barista Flow/.test(ba.system[0].text) && /Non vedi i dati del bar/.test(ba.system[0].text) && !ba.tools && ba.max_tokens === 4000 && ba.system[1].cache_control,
       'chat Aiuto: regole sue (niente dati, niente azioni), nessuno strumento, risposte più corte, cache anche qui');
 L = F.sheets.Letture.rows.at(-1);
 check(L[1] === 'Bar Semplice' && L[3] === 'aiuto' && L[8] === 'ok', `nel registro «Letture» come «aiuto» (${JSON.stringify(L)})`);
@@ -121,6 +137,8 @@ const male = [
   ['strumento senza schema', {...domanda('x'), strumenti: [{name: 'x', description: 'y'}]}],
   ['nome di strumento strano', {...domanda('x'), strumenti: [{name: 'Rm -rf', description: 'y', input_schema: {type: 'object'}}]}],
   ['troppo lunga', {...domanda('x'), sistema: 'x'.repeat(90000)}],
+  ['ragionamento nel messaggio della persona', {...domanda('x'), messaggi: [{role: 'user', content: [{type: 'thinking', thinking: '', signature: 'x'}]}]}],
+  ['ragionamento senza firma', {...domanda('x'), messaggi: [{role: 'user', content: 'a'}, {role: 'assistant', content: [{type: 'thinking', thinking: 'piano'}, {type: 'text', text: 'b'}]}, {role: 'user', content: 'c'}]}],
 ];
 for (const [t, q] of male) check(post(q).errore === 'richiesta', `richiesta malformata (${t}): rifiutata`);
 check(api.calls.length === prima, 'per le richieste malformate Claude non è stato chiamato');

@@ -857,7 +857,7 @@ function vistaImpostazioni() {
     <section class="card" id="cfg"><h3>Lettura con Claude</h3>
       <label class="fld"><span>Modello</span><input type="text" data-k="cl.modello" value="${esc(c.modello)}" placeholder="${esc(p.modello)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <div class="fld"><span>Impegno</span><div class="seg sm" role="group" aria-label="Impegno">${imp('low')}${imp('medium')}${imp('high')}</div></div>
-      <p class="hint">Basso basta per lotti e scadenze, ed è il più veloce ed economico.</p>
+      <p class="hint">Medio è quello consigliato: Claude ragiona quanto serve su fatture, etichette e richieste all’assistente. Basso è più veloce ma salta più facilmente un controllo; alto è più lento. Il prezzo per token è lo stesso: cambia quanti ne usa.</p>
       <label class="fld"><span>Foto al mese per bar, se nella sua scheda non ne scrivi altre</span><input type="text" inputmode="numeric" data-k="cl.tetto" value="${esc(c.tetto)}" placeholder="${esc(p.tetto)}" autocomplete="off"></label>
       <label class="fld"><span>Richieste all’assistente al mese, per i bar con l’assistente</span><input type="text" inputmode="numeric" data-k="cl.tettoAiuto" value="${esc(c.tettoAiuto ?? '')}" placeholder="${esc(p.tettoAiuto ?? 100)}" autocomplete="off"></label>
       <p class="hint" style="margin-top:-6px">L’assistente gestisce l’app del bar parlando: legge i dati, prepara registrazioni e modifiche che il bar conferma con un tocco. 0 lo spegne per tutti.</p>

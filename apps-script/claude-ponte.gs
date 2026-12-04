@@ -26,7 +26,7 @@
 
 // Valori di partenza: si cambiano dal pannello (Impostazioni), senza toccare lo script.
 var MODELLO = 'claude-haiku-5-5';
-var IMPEGNO = 'low';                                // effort di Claude: low, medium o high
+var IMPEGNO = 'medium';                             // effort di Claude: low, medium o high (medio: quello che Anthropic consiglia per Haiku 5.5)
 var PREZZO_ENTRATA = 0.10, PREZZO_USCITA = 0.50;    // dollari per milione di token (richieste fino a 100.000 token)
 var TETTO = 200;                                    // foto al mese per bar, se nella sua riga non ne scrivi altre
 var TETTO_AIUTO = 100;                              // richieste all'assistente al mese, per i bar con l'assistente nel piano
@@ -48,7 +48,7 @@ var GIRI_AIUTO = 10;                                // chiamate a Claude per dom
 var MAX_AIUTO = 300000;                             // grandezza massima di una richiesta all'assistente (caratteri)
 var MAX_FATTURE = 3000;                             // controlli delle fatture al mese per bar, al massimo: non è un tetto del bar, solo una sicura
 var MAX_RICH_FATTURE = 400000;                      // grandezza massima di un controllo delle fatture (caratteri)
-var VERSIONE = 14;
+var VERSIONE = 15;
 var BASE = 1;   // permessi di Google e funzioni chiamate da fuori (menu, attivatori, pannello): una versione con BASE più alta si copia a mano
 
 var FOGLIO_BAR = 'Bar', FOGLIO_LETTURE = 'Letture', FOGLIO_PAGAMENTI = 'Pagamenti', FOGLIO_INTERVENTI = 'Interventi', FOGLIO_AVVISI = 'Avvisi';
@@ -221,7 +221,7 @@ function leggi(p) {
   var cosa = p.cosa === 'articolo' ? 'articolo' : p.cosa === 'chiusura' ? 'chiusura' : 'lotto', c = imp_(), cassa = cosa === 'chiusura';
   var contenuto = foto.map(function (f) { return {type: 'image', source: {type: 'base64', media_type: f.tipo || 'image/jpeg', data: f.dati}}; });
   contenuto.push({type: 'text', text: richiesta(p, cosa)});   // prima le foto, poi il testo: Claude le legge meglio così
-  var r = chiama({model: c.modello, max_tokens: 4000, system: cassa ? ISTRUZIONI_CHIUSURA : ISTRUZIONI, output_config: {effort: c.impegno, format: {type: 'json_schema', schema: cassa ? SCHEMA_CHIUSURA : SCHEMA}}, messages: [{role: 'user', content: contenuto}]});
+  var r = chiama({model: c.modello, max_tokens: 8000, system: cassa ? ISTRUZIONI_CHIUSURA : ISTRUZIONI, output_config: {effort: c.impegno, format: {type: 'json_schema', schema: cassa ? SCHEMA_CHIUSURA : SCHEMA}}, messages: [{role: 'user', content: contenuto}]});
   if (!r.ok) { segna(b, cosa, foto.length, 0, 0, r.errore + (r.messaggio ? ' · ' + r.messaggio : '')); return {ok: false, errore: r.errore}; }
   // da qui i token sono spesi: le foto contano anche se la risposta non serve
   var j = r.j, u = j.usage || {}, tin = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), tout = u.output_tokens || 0;
@@ -259,7 +259,7 @@ var REGOLE_SOLO_AIUTO = 'Sei la chat Aiuto di Barista Flow, il gestionale di un 
   'Non vedi i dati del bar e non puoi registrare o cambiare niente: se te lo chiedono, spiega dove farlo nell’app. Non inventare funzioni che ' +
   'la guida non descrive. Per tutto quello che non riguarda l’app rispondi con gentilezza che puoi aiutare solo con Barista Flow. Se non sai, ' +
   'suggerisci «Chiama l’assistenza» in Impostazioni → Aiuto.';
-var BLOCCHI_AIUTO = ['text', 'tool_use', 'tool_result'];
+var BLOCCHI_AIUTO = ['text', 'tool_use', 'tool_result'], PENSIERI = ['thinking', 'redacted_thinking'];   // il ragionamento di Claude: torna all'app e da lì, com'era, al giro dopo
 function assistente_(p) {
   var b = trovaBar(p.codice);
   if (b.errore) return {ok: false, errore: b.errore};
@@ -275,14 +275,19 @@ function assistente_(p) {
   // Il segno va sull'ultimo blocco delle istruzioni e sull'ultimo messaggio: il giro dopo rilegge tutto dalla cache.
   var sistema = [{type: 'text', text: soloAiuto ? REGOLE_SOLO_AIUTO : REGOLE_AIUTO}].concat(sis ? [{type: 'text', text: sis}] : []);
   sistema[sistema.length - 1].cache_control = {type: 'ephemeral'};
-  var body = {model: c.modello, max_tokens: soloAiuto ? 1000 : 3000, system: sistema, messages: conCache_(msg), output_config: {effort: c.impegno}};
+  // max_tokens conta anche il ragionamento: con l'impegno medio ci vuole spazio, si paga solo quello che si usa
+  var body = {model: c.modello, max_tokens: soloAiuto ? 4000 : 8000, system: sistema, messages: conCache_(msg), output_config: {effort: c.impegno}};
   if (tools.length) body.tools = tools;
   var cosa = soloAiuto ? 'aiuto' : 'assistente';
   var r = chiama(body);
   if (!r.ok) { segnaAiuto_(b, 0, 0, r.errore + (r.messaggio ? ' · ' + r.messaggio : ''), cosa); return {ok: false, errore: r.errore}; }
   var j = r.j, us = j.usage || {}, tin = (us.input_tokens || 0) + (us.cache_creation_input_tokens || 0) + (us.cache_read_input_tokens || 0), tout = us.output_tokens || 0;
   var co = costoUso_(us), n = contaAiuto_(b, domanda, co), resto = {tetto: tetto, rimaste: Math.max(0, tetto - n)};
-  var cont = (j.content || []).filter(function (x) { return x && (x.type === 'text' || (x.type === 'tool_use' && !soloAiuto)); }).map(function (x) {
+  // il ragionamento torna all'app così com'è (la firma lo lega alla conversazione): con gli strumenti va ripassato al giro dopo,
+  // perché porta il piano di Claude; nella chat Aiuto, senza strumenti, non serve
+  var cont = (j.content || []).filter(function (x) { return x && (x.type === 'text' || (!soloAiuto && (x.type === 'tool_use' || PENSIERI.indexOf(x.type) >= 0))); }).map(function (x) {
+    if (x.type === 'thinking') return {type: 'thinking', thinking: String(x.thinking || ''), signature: String(x.signature || '')};
+    if (x.type === 'redacted_thinking') return {type: 'redacted_thinking', data: String(x.data || '')};
     return x.type === 'text' ? {type: 'text', text: String(x.text || '')} : {type: 'tool_use', id: String(x.id || ''), name: String(x.name || ''), input: x.input && typeof x.input === 'object' ? x.input : {}};
   });
   var fine = String(j.stop_reason || '');
@@ -305,12 +310,17 @@ function costoUso_(us) {
 }
 function tettoAiuto_() { var t = Number(imp_().tettoAiuto); return t >= 0 && t === Math.floor(t) ? t : TETTO_AIUTO; }   // 0: assistente spento
 function tettoSoloAiuto_() { var t = Number(imp_().tettoSoloAiuto); return t >= 0 && t === Math.floor(t) ? t : TETTO_SOLO_AIUTO; }   // 0: chat Aiuto spenta
-function messaggiOk_(m) {   // la conversazione come la vuole Claude: si alternano persona e assistente, solo testo e strumenti
+function messaggiOk_(m) {   // la conversazione come la vuole Claude: si alternano persona e assistente, solo testo, strumenti e (dell'assistente) il suo ragionamento
   if (!m.length || m.length > 80 || m[0].role !== 'user') return false;
   return m.every(function (x, i) {
     if (!x || (x.role !== 'user' && x.role !== 'assistant') || (i > 0 && x.role === m[i - 1].role)) return false;
     if (typeof x.content === 'string') return x.content.length > 0 && x.content.length <= 20000;
-    return Array.isArray(x.content) && x.content.length > 0 && x.content.length <= 40 && x.content.every(function (k) { return k && BLOCCHI_AIUTO.indexOf(k.type) >= 0; });
+    return Array.isArray(x.content) && x.content.length > 0 && x.content.length <= 40 && x.content.every(function (k) {
+      if (!k) return false;
+      if (k.type === 'thinking') return x.role === 'assistant' && typeof k.thinking === 'string' && typeof k.signature === 'string' && k.signature.length > 0;
+      if (k.type === 'redacted_thinking') return x.role === 'assistant' && typeof k.data === 'string' && k.data.length > 0;
+      return BLOCCHI_AIUTO.indexOf(k.type) >= 0;
+    });
   });
 }
 function strumentoOk_(t) { return !!t && /^[a-z_][a-z0-9_]{0,63}$/.test(String(t.name || '')) && typeof t.description === 'string' && !!t.input_schema && typeof t.input_schema === 'object'; }
@@ -409,9 +419,10 @@ function fatture_(p) {
     if (modo === 'righe') dati.righe = righe;
     if (conTesto) dati.testo = testo.map(function (x) { return String(x).slice(0, 400); });
   }
-  var memo = modo === 'riordino' ? '' : 'fz14|' + b.codice + '|' + impronta_(JSON.stringify([modo, dati])), gia = memo ? cacheLeggi_(memo) : null;   // 14: le risposte con il tipo
+  // la risposta tenuta sei ore: per lo stesso modello e lo stesso impegno (cambiati nella console, si chiede di nuovo)
+  var c = imp_(), memo = modo === 'riordino' ? '' : 'fz15|' + b.codice + '|' + impronta_(JSON.stringify([modo, dati, c.modello, c.impegno])), gia = memo ? cacheLeggi_(memo) : null;
   if (gia) return merge({ok: true}, gia);
-  var c = imp_(), sis = modo === 'riordino' ? REGOLE_RIORDINO : REGOLE_FATTURE + (modo === 'pdf' ? '\n' + REGOLE_PDF : '') + (conTesto ? '\n' + REGOLE_TIPO : '');
+  var sis = modo === 'riordino' ? REGOLE_RIORDINO : REGOLE_FATTURE + (modo === 'pdf' ? '\n' + REGOLE_PDF : '') + (conTesto ? '\n' + REGOLE_TIPO : '');
   var r = chiama({model: c.modello, max_tokens: 16000, system: sis, output_config: {effort: c.impegno, format: {type: 'json_schema', schema: schemaFatture_(modo, conTesto)}},
     messages: [{role: 'user', content: JSON.stringify(dati)}]});
   var cosa = modo === 'riordino' ? 'riordino' : 'fatture';
@@ -2205,7 +2216,7 @@ var PANNELLO = [
 "   le virgolette di un attributo, e nelle regex le due barre si scrivono \\/{2}. La prova è test/check_pagina_google.js. */",
 "window.__parte = 1;   // per il guardiano: lo script è partito",
 "let ST = /*STATO*/null;   // lo stato arriva già dentro la pagina; dopo ogni azione lo rimanda il ponte",
-"const ULTIMO = 14;   // l'ultima versione del ponte pubblicata con questa console",
+"const ULTIMO = 15;   // l'ultima versione del ponte pubblicata con questa console",
 "const ERRORE_PONTE = /*ERRORE*/'';   // se il ponte non è riuscito a preparare lo stato, il perché (lo scrive il ponte)",
 "const UI = {tab: 'clienti', filtro: 'tutti', cerca: '', fLett: 'tutte', claude: 'letture', sheet: null, sub: 'abbonamento', form: null, conferma: null, lett: null, imp: null, bozza: {}};",
 "",
@@ -2698,7 +2709,7 @@ var PANNELLO = [
 "    <section class=\"card\" id=\"cfg\"><h3>Lettura con Claude</h3>",
 "      <label class=\"fld\"><span>Modello</span><input type=\"text\" data-k=\"cl.modello\" value=\"${esc(c.modello)}\" placeholder=\"${esc(p.modello)}\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\"></label>",
 "      <div class=\"fld\"><span>Impegno</span><div class=\"seg sm\" role=\"group\" aria-label=\"Impegno\">${imp('low')}${imp('medium')}${imp('high')}</div></div>",
-"      <p class=\"hint\">Basso basta per lotti e scadenze, ed è il più veloce ed economico.</p>",
+"      <p class=\"hint\">Medio è quello consigliato: Claude ragiona quanto serve su fatture, etichette e richieste all’assistente. Basso è più veloce ma salta più facilmente un controllo; alto è più lento. Il prezzo per token è lo stesso: cambia quanti ne usa.</p>",
 "      <label class=\"fld\"><span>Foto al mese per bar, se nella sua scheda non ne scrivi altre</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tetto\" value=\"${esc(c.tetto)}\" placeholder=\"${esc(p.tetto)}\" autocomplete=\"off\"></label>",
 "      <label class=\"fld\"><span>Richieste all’assistente al mese, per i bar con l’assistente</span><input type=\"text\" inputmode=\"numeric\" data-k=\"cl.tettoAiuto\" value=\"${esc(c.tettoAiuto ?? '')}\" placeholder=\"${esc(p.tettoAiuto ?? 100)}\" autocomplete=\"off\"></label>",
 "      <p class=\"hint\" style=\"margin-top:-6px\">L’assistente gestisce l’app del bar parlando: legge i dati, prepara registrazioni e modifiche che il bar conferma con un tocco. 0 lo spegne per tutti.</p>",
